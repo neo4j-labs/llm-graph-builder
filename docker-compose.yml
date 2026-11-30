@@ -7,7 +7,7 @@ services:
       dockerfile: Dockerfile
     volumes:
       - ./backend:/code
-      - ~/.config/gcloud:/root/.config/gcloud:ro
+      - ~/.config/gcloud:/home/app/.config/gcloud:ro
     env_file:
       - ./backend/.env
     environment:
@@ -41,7 +41,7 @@ services:
       - EMBEDDING_MODEL=${EMBEDDING_MODEL-}
       - EMBEDDING_PROVIDER=${EMBEDDING_PROVIDER-}
       - MAX_TOKEN_CHUNK_SIZE=${MAX_TOKEN_CHUNK_SIZE-}
-      - GOOGLE_APPLICATION_CREDENTIALS=/root/.config/gcloud/application_default_credentials.json
+      - GOOGLE_APPLICATION_CREDENTIALS=/home/app/.config/gcloud/application_default_credentials.json
       - GOOGLE_CLOUD_PROJECT=${GOOGLE_CLOUD_PROJECT-}
     container_name: backend
     extra_hosts:
@@ -87,6 +87,26 @@ services:
       - "8080:8080"
     networks:
       - net
+
+  # Optional local Neo4j for development and tests. Not started by a plain
+  # `docker compose up`; use `docker compose --profile dev up -d neo4j`.
+  neo4j:
+    profiles: ["dev"]
+    image: neo4j:5
+    container_name: neo4j
+    environment:
+      - NEO4J_AUTH=neo4j/${NEO4J_DEV_PASSWORD-localdevpassword}
+      - NEO4J_PLUGINS=["apoc"]
+    ports:
+      - "7474:7474"
+      - "7687:7687"
+    volumes:
+      - neo4j_data:/data
+    networks:
+      - net
+
+volumes:
+  neo4j_data:
 
 networks:
   net:

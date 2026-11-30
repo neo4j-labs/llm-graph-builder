@@ -30,6 +30,7 @@ import {
   fetchAndStoreEmbeddingSettings,
 } from '../../utils/Utils';
 import DataImporterSchemaDialog from '../Popups/GraphEnhancementDialog/EnitityExtraction/DataImporter';
+import { getStoredPassword } from '../../utils/credentialStorage';
 
 const loadChatHistory = async (setMessages: Dispatch<SetStateAction<Messages[]>>) => {
   try {
@@ -355,7 +356,10 @@ const PageLayout: React.FC = () => {
             const authedEmail = user?.email ?? '';
             credentials.email = authedEmail || credentials.email || '';
 
-            credentials.password = atob(credentials.password);
+            // The password lives in sessionStorage only; after the tab was closed it is
+            // empty and the user re-enters it in the connection dialog (uri/user stay prefilled).
+            credentials.password = getStoredPassword();
+            const hasPassword = Boolean(credentials.password);
             setUserCredentials(credentials);
             createDefaultFormData({
               uri: credentials.uri,
@@ -366,14 +370,16 @@ const PageLayout: React.FC = () => {
             });
             setIsGCSActive(credentials.isGCSActive);
             setGdsActive(credentials.isgdsActive);
-            setConnectionStatus(Boolean(credentials.connection === 'connectAPI'));
+            setConnectionStatus(hasPassword && credentials.connection === 'connectAPI');
             if (credentials.isReadonlyUser !== undefined) {
               setIsReadOnlyUser(credentials.isReadonlyUser);
             }
             handleDisconnectButtonState(true);
             await fetchAndStoreEmbeddingSettings(credentials.uri, credentials.email ?? '');
-            if (credentials.connection === 'connectAPI') {
+            if (hasPassword && credentials.connection === 'connectAPI') {
               await loadChatHistory(setMessages);
+            } else if (!hasPassword && credentials.connection === 'connectAPI') {
+              setOpenConnection((prev) => ({ ...prev, openPopUp: true }));
             }
           } else {
             handleDisconnectButtonState(true);

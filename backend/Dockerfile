@@ -1,4 +1,8 @@
 FROM python:3.12-slim
+# Run as a non-root user. UID 1000 matches the usual host user, so the
+# docker-compose bind mount of ./backend stays writable in local dev.
+ARG APP_UID=1000
+RUN useradd --create-home --uid ${APP_UID} --shell /usr/sbin/nologin app
 WORKDIR /code
 ENV PORT 8000
 EXPOSE 8000
@@ -36,7 +40,11 @@ RUN python -c "from transformers import AutoTokenizer, AutoModel; \
 RUN python -m nltk.downloader -d /usr/local/nltk_data punkt
 RUN python -m nltk.downloader -d /usr/local/nltk_data averaged_perceptron_tagger
 
-# Copy application code
+# Copy application code (see .dockerignore: no .env, caches, tests or local data)
+# Code stays root-owned (read-only for the app user). The app only creates chunks/ and
+# merged_files/ under /code, so only the directory itself is handed over.
 COPY . /code
+RUN chown app:app /code
+USER app
 # Set command
 CMD ["gunicorn", "score:app", "--workers", "8","--threads", "8", "--worker-class", "uvicorn.workers.UvicornWorker", "--bind", "0.0.0.0:8000", "--timeout", "300"]

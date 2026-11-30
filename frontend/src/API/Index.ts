@@ -1,10 +1,13 @@
 import axios from 'axios';
 import { url } from '../utils/Utils';
 import { UserCredentials } from '../types';
+import { toBase64Utf8 } from '../utils/base64';
 
 const api = axios.create({
   baseURL: url(),
   data: {},
+  // Send/receive the encrypted session cookie, which the status endpoints use.
+  withCredentials: true,
 });
 
 // Store credentials globally for the interceptor
@@ -50,7 +53,7 @@ api.interceptors.request.use(
         config.data.append('userName', globalCredentials.userName);
       }
       if (globalCredentials.password && !config.data.has('password')) {
-        config.data.append('password', btoa(globalCredentials.password));
+        config.data.append('password', toBase64Utf8(globalCredentials.password));
       }
     } else if (globalCredentials && !(config.data instanceof FormData)) {
       // Convert plain object to FormData and add credentials
@@ -67,13 +70,13 @@ api.interceptors.request.use(
         formData.append('userName', globalCredentials.userName);
       }
       if (globalCredentials.password) {
-        formData.append('password', btoa(globalCredentials.password));
+        formData.append('password', toBase64Utf8(globalCredentials.password));
       }
 
       // Add other data fields
       for (const [key, value] of Object.entries(config.data || {})) {
         if (key === 'password') {
-          formData.append(key, btoa(value as string));
+          formData.append(key, toBase64Utf8(value as string));
         } else {
           formData.append(key, value as any);
         }
@@ -128,7 +131,7 @@ export const createCredentialsFormData = (userCredentials: UserCredentials): For
     formData.append('userName', userCredentials.userName);
   }
   if (userCredentials?.password) {
-    formData.append('password', btoa(userCredentials.password));
+    formData.append('password', toBase64Utf8(userCredentials.password));
   }
   return formData;
 };

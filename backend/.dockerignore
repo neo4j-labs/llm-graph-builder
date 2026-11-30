@@ -1,0 +1,36 @@
+# Keep secrets, local state and dev-only files out of the image.
+# Secrets / local config
+.env
+.env.*
+.session_secret
+*.pem
+*.key
+# Local tooling and caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+google-cloud-sdk/
+google-cloud-cli-*.tar.gz
+*.log
+# Runtime data (recreated at runtime)
+chunks/
+merged_files/
+# The image downloads its own copy of the embedding model at build time
+local_model/
+# Tests, dev scripts and legacy test scripts
+tests/
+scripts/
+test_*.py
+Performance_test.py
+locustperf.py
+dbtest.py
+requirements-dev.txt
+pytest.ini
+ruff.toml
+# Build files
+Dockerfile
+.dockerignore

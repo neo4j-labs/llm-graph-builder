@@ -27,4 +27,13 @@ const envConnectionAPI = async () => {
   }
 };
 
-export { connectAPI, envConnectionAPI };
+// Forget the server session cookie on disconnect. Failure is harmless (the cookie expires).
+const clearSessionAPI = async () => {
+  try {
+    await api.post(`/clear_session`);
+  } catch {
+    // ignore: the cookie expires on its own after 12 h
+  }
+};
+
+export { connectAPI, envConnectionAPI, clearSessionAPI };

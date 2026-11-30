@@ -29,6 +29,9 @@ from src.entities.source_node import sourceNode
 from src.graph_query import get_graphDB_driver
 from src.graphDB_dataAccess import graphDBdataAccess
 from src.llm import get_graph_from_llm
+from src.extraction import GRAPHRAG, extraction_engine
+from src.extraction.extractor import extract_graph as graphrag_extract_graph
+from src.extraction.writer import write_extraction as graphrag_write_extraction
 from src.make_relationships import (
     create_chunk_embeddings, create_chunk_vector_index, create_relation_between_chunks,
     execute_graph_query, merge_relationship_between_chunk_and_entites
@@ -646,29 +649,43 @@ async def processing_chunks(chunkId_chunkDoc_list,graph,credentials,file_name,mo
   logging.info("Get graph document list from models")
   
   start_entity_extraction = time.time()
-  graph_documents, token_usage =  await get_graph_from_llm(model, chunkId_chunkDoc_list, allowedNodes, allowedRelationship, chunks_to_combine, additional_instructions)
-  end_entity_extraction = time.time()
-  elapsed_entity_extraction = end_entity_extraction - start_entity_extraction
-  logging.info(f'Time taken to extract enitities from LLM Graph Builder: {elapsed_entity_extraction:.2f} seconds')
-  latency_processing_chunk["entity_extraction"] = f'{elapsed_entity_extraction:.2f}'
+  if extraction_engine(model) == GRAPHRAG:
+    # EXTRACTION_ENGINE=graphrag: neo4j-graphrag extractor + own MERGE writer (entities, relationships, HAS_ENTITY)
+    extraction = await graphrag_extract_graph(model, chunkId_chunkDoc_list, allowedNodes, allowedRelationship,
+                                              chunks_to_combine, additional_instructions)
+    token_usage = extraction.token_usage
+    elapsed_entity_extraction = time.time() - start_entity_extraction
+    logging.info(f'Time taken to extract entities (graphrag): {elapsed_entity_extraction:.2f} seconds')
+    latency_processing_chunk["entity_extraction"] = f'{elapsed_entity_extraction:.2f}'
+    latency_processing_chunk["engine"] = GRAPHRAG
+    latency_processing_chunk["failed_chunks"] = len(extraction.failed_chunks)
+    start_save_graphDocuments = time.time()
+    graphrag_write_extraction(graph, extraction, db_key=(credentials.uri, credentials.database))
+    latency_processing_chunk["save_graphDocuments"] = f'{time.time() - start_save_graphDocuments:.2f}'
+  else:
+    graph_documents, token_usage =  await get_graph_from_llm(model, chunkId_chunkDoc_list, allowedNodes, allowedRelationship, chunks_to_combine, additional_instructions)
+    end_entity_extraction = time.time()
+    elapsed_entity_extraction = end_entity_extraction - start_entity_extraction
+    logging.info(f'Time taken to extract enitities from LLM Graph Builder: {elapsed_entity_extraction:.2f} seconds')
+    latency_processing_chunk["entity_extraction"] = f'{elapsed_entity_extraction:.2f}'
   
-  cleaned_graph_documents = handle_backticks_nodes_relationship_id_type(graph_documents)
+    cleaned_graph_documents = handle_backticks_nodes_relationship_id_type(graph_documents)
   
-  start_save_graphDocuments = time.time()
-  save_graphDocuments_in_neo4j(graph, cleaned_graph_documents)
-  end_save_graphDocuments = time.time()
-  elapsed_save_graphDocuments = end_save_graphDocuments - start_save_graphDocuments
-  logging.info(f'Time taken to save graph document in neo4j: {elapsed_save_graphDocuments:.2f} seconds')
-  latency_processing_chunk["save_graphDocuments"] = f'{elapsed_save_graphDocuments:.2f}'
+    start_save_graphDocuments = time.time()
+    save_graphDocuments_in_neo4j(graph, cleaned_graph_documents)
+    end_save_graphDocuments = time.time()
+    elapsed_save_graphDocuments = end_save_graphDocuments - start_save_graphDocuments
+    logging.info(f'Time taken to save graph document in neo4j: {elapsed_save_graphDocuments:.2f} seconds')
+    latency_processing_chunk["save_graphDocuments"] = f'{elapsed_save_graphDocuments:.2f}'
 
-  chunks_and_graphDocuments_list = get_chunk_and_graphDocument(cleaned_graph_documents, chunkId_chunkDoc_list)
+    chunks_and_graphDocuments_list = get_chunk_and_graphDocument(cleaned_graph_documents, chunkId_chunkDoc_list)
 
-  start_relationship = time.time()
-  merge_relationship_between_chunk_and_entites(graph, chunks_and_graphDocuments_list)
-  end_relationship = time.time()
-  elapsed_relationship = end_relationship - start_relationship
-  logging.info(f'Time taken to create relationship between chunk and entities: {elapsed_relationship:.2f} seconds')
-  latency_processing_chunk["relationship_between_chunk_entity"] = f'{elapsed_relationship:.2f}'
+    start_relationship = time.time()
+    merge_relationship_between_chunk_and_entites(graph, chunks_and_graphDocuments_list)
+    end_relationship = time.time()
+    elapsed_relationship = end_relationship - start_relationship
+    logging.info(f'Time taken to create relationship between chunk and entities: {elapsed_relationship:.2f} seconds')
+    latency_processing_chunk["relationship_between_chunk_entity"] = f'{elapsed_relationship:.2f}'
   
   graphDb_data_Access = graphDBdataAccess(graph)
   count_response = graphDb_data_Access.update_node_relationship_count(file_name)

@@ -1,0 +1,16 @@
+{
+  "description": "Golden extraction set for comparing extraction engines and models. Keep it small and stable.",
+  "documents": [
+    {"id": "txt_acme", "source_type": "local file", "path": "docs/acme_company.txt"},
+    {"id": "pdf_river_city", "source_type": "local file", "path": "docs/river_city_report.pdf"},
+    {"id": "wiki_neo4j", "source_type": "Wikipedia", "wiki_query": "https://en.wikipedia.org/wiki/Neo4j"},
+    {"id": "web_python_about", "source_type": "web-url", "source_url": "https://www.python.org/about/"}
+  ],
+  "extract_params": {
+    "token_chunk_size": 200,
+    "chunk_overlap": 20,
+    "chunks_to_combine": 1,
+    "embedding_provider": "sentence-transformer",
+    "embedding_model": "all-MiniLM-L6-v2"
+  }
+}

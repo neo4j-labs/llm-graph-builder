@@ -11,14 +11,14 @@ from typing import List
 
 import uvicorn
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, File, Form, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Request, Response, UploadFile
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi_health import health
 from google.oauth2.credentials import Credentials
 from langchain_neo4j import Neo4jGraph
 from sse_starlette.sse import EventSourceResponse
-from starlette.middleware.sessions import SessionMiddleware
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from src.QA_integration import QA_RAG, clear_chat_history, get_chat_history
@@ -30,7 +30,7 @@ from src.entities.source_extract_params import SourceScanExtractParams, get_sour
 from src.entities.user_credential import Neo4jCredentials, get_neo4j_credentials, get_neo4j_credentials_from_session
 from src.graphDB_dataAccess import graphDBdataAccess
 from src.graph_query import get_chunktext_results, get_graph_results, visualize_schema
-from src.logger import CustomLogger
+from src.logger import CustomLogger, configure_neo4j_notification_logging
 from src.main import (
     connection_check_and_get_vector_dimensions, create_source_node_graph_url_gcs, create_source_node_graph_url_s3,
     create_source_node_graph_url_youtube,create_source_node_graph_web_url,
@@ -43,14 +43,21 @@ from src.main import (
 from src.neighbours import get_neighbour_nodes
 from src.post_processing import create_entity_embedding, create_vector_fulltext_indexes, graph_schema_consolidation
 from src.ragas_eval import get_additional_metrics, get_ragas_metrics
+from src.security import InvalidNeo4jURI, validate_startup_config
+from src.session import clear_session_cookie, validate_session_config
 from src.shared.common_fn import formatted_time, get_value_from_env, get_remaining_token_limits, get_user_embedding_model, change_user_embedding_model
 from src.shared.llm_graph_builder_exception import LLMGraphBuilderException
 from Secweb.XContentTypeOptions import XContentTypeOptions
 from Secweb.XFrameOptions import XFrame
 
 load_dotenv(override=True)
+# With ENV=PROD, refuse to start if CORS is '*' or auth is off (raises RuntimeError).
+validate_startup_config()
+# Session-cookie key (PROD: SESSION_SECRET required; DEV: local key file).
+validate_session_config()
 
 logger = CustomLogger()
+configure_neo4j_notification_logging()
 CHUNK_DIR = os.path.join(os.path.dirname(__file__), "chunks")
 MERGED_DIR = os.path.join(os.path.dirname(__file__), "merged_files")
 ALLOWED_FRONTEND_ORIGINS = get_value_from_env("ALLOWED_FRONTEND_ORIGINS", "*", str).split(",")
@@ -136,15 +143,33 @@ app.add_middleware(
 )
 # Added before CORSMiddleware so CORS wraps it and 401 responses carry CORS headers
 app.add_middleware(BearerAuthMiddleware)
+# The browser sends the session cookie (credentials) cross-origin. With credentials a
+# literal "Access-Control-Allow-Origin: *" is rejected by browsers, so in DEV "*" echoes the
+# caller's origin instead. ENV=PROD refuses "*" at startup.
+_ANY_ORIGIN = "*" in [o.strip() for o in ALLOWED_FRONTEND_ORIGINS]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=ALLOWED_FRONTEND_ORIGINS,
+    allow_origins=[] if _ANY_ORIGIN else [o.strip() for o in ALLOWED_FRONTEND_ORIGINS],
+    allow_origin_regex=".*" if _ANY_ORIGIN else None,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
-app.add_middleware(SessionMiddleware, secret_key=os.urandom(24))
 app.add_api_route("/health", health([healthy_condition, healthy]))
+
+
+@app.exception_handler(InvalidNeo4jURI)
+async def invalid_neo4j_uri_handler(request: Request, exc: InvalidNeo4jURI):
+    """A rejected Neo4j URI returns the usual "Failed" envelope so the UI shows the reason."""
+    return JSONResponse(status_code=200, content=create_api_response(
+        "Failed", message="Neo4j connection not allowed", error=str(exc)))
+
+
+@app.post("/clear_session")
+async def clear_session(response: Response):
+    """Forget the encrypted Neo4j session cookie (called on disconnect)."""
+    clear_session_cookie(response)
+    return create_api_response("Success", message="Session cleared")
 
 
 @app.get("/verify_auth")

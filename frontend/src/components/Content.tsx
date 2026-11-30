@@ -55,6 +55,8 @@ import { ThemeWrapperContext } from '../context/ThemeWrapper';
 import { useAuth0 } from '@auth0/auth0-react';
 import React from 'react';
 import { clearEmbeddingConfig, clearChunkConfig, getEmbeddingModel } from '../utils/EmbeddingConfigUtils';
+import { clearStoredPassword, getAwsSecret } from '../utils/credentialStorage';
+import { clearSessionAPI } from '../services/ConnectAPI';
 
 const ConfirmationDialog = lazy(() => import('./Popups/LargeFilePopUp/ConfirmationDialog'));
 
@@ -337,7 +339,7 @@ const Content: React.FC<ContentProps> = ({
         fileItem.retryOption ?? '',
         fileItem.sourceUrl,
         localStorage.getItem('accesskey'),
-        atob(localStorage.getItem('secretkey') ?? ''),
+        getAwsSecret(),
         fileItem.name ?? '',
         fileItem.gcsBucket ?? '',
         fileItem.gcsBucketFolder ?? '',
@@ -625,6 +627,8 @@ const Content: React.FC<ContentProps> = ({
     setProcessedCount(0);
     setConnectionStatus(false);
     localStorage.removeItem('password');
+    clearStoredPassword(); // disconnect forgets the password
+    clearSessionAPI(); // and the server session cookie
     localStorage.removeItem('selectedModel');
     setUserCredentials({ uri: '', password: '', userName: '', database: '', email: '' });
     setSelectedNodes([]);

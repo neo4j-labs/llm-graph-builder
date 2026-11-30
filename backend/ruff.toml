@@ -1,0 +1,13 @@
+# Errors only (syntax errors, undefined names, invalid comparisons). Tighten over time.
+target-version = "py312"
+extend-exclude = [
+    "google-cloud-sdk",
+    "local_model",
+    ".venv",
+    "chunks",
+    "merged_files",
+]
+
+[lint]
+select = ["E9", "F63", "F7", "F82"]
+
