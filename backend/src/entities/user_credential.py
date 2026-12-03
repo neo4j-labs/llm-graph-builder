@@ -1,6 +1,6 @@
 import base64
 import binascii
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from typing import Optional
 from fastapi import Form, HTTPException, Request, Response
 
@@ -28,17 +28,7 @@ class Neo4jCredentials(BaseModel):
     database: Optional[str] = Field(None, description="Neo4j database name")
     email: Optional[str] = Field(None, description="User email for logging")
 
-    def validate_required(self) -> None:
-        """Validate that required credentials are present"""
-        if not self.uri or not self.userName or not self.password:
-            raise HTTPException(
-                status_code=400,
-                detail="Missing required credentials: uri, userName, and password are required"
-            )
-
-    class Config:
-        """Pydantic configuration"""
-        str_strip_whitespace = True  # Automatically strip whitespace from strings
+    model_config = ConfigDict(str_strip_whitespace=True)  # strip whitespace from strings
 
 
 async def get_neo4j_credentials(

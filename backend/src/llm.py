@@ -3,11 +3,9 @@ from langchain_core.documents import Document
 from langchain_openai import ChatOpenAI, AzureChatOpenAI
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_groq import ChatGroq
-from langchain_experimental.graph_transformers.diffbot import DiffbotGraphTransformer
 from langchain_neo4j import LLMGraphTransformer
-from langchain_experimental.graph_transformers.llm import _Graph
-# from src.shared.diffbot import DiffbotGraphTransformer, Graph
-# from src.shared.diffbot import Graph
+from src.shared.diffbot import DiffbotGraphTransformer
+from langchain_neo4j.graph_transformers.llm import _Graph
 from langchain_anthropic import ChatAnthropic
 from langchain_fireworks import ChatFireworks
 from langchain_aws import ChatBedrock
@@ -135,15 +133,6 @@ def get_llm(model: str):
     logging.info(f"Model created - Model Version: {model_name or ''}")
     return llm, model_name or "", callback_handler
 
-def get_llm_model_name(llm):
-    """Extract name of llm model from llm object"""
-    for attr in ["model_name", "model", "model_id"]:
-        model_name = getattr(llm, attr, None)
-        if model_name:
-            return model_name.lower()
-    logging.info("Could not determine model name; defaulting to empty string")
-    return ""
-
 def get_combined_chunks(chunkId_chunkDoc_list, chunks_to_combine):
     combined_chunk_document_list = []
     combined_chunks_page_content = [
@@ -169,17 +158,6 @@ def get_combined_chunks(chunkId_chunkDoc_list, chunks_to_combine):
             )
         )
     return combined_chunk_document_list
-
-def get_chunk_id_as_doc_metadata(chunkId_chunkDoc_list):
-    combined_chunk_document_list = [
-       Document(
-           page_content=document["chunk_doc"].page_content,
-           metadata={"chunk_id": [document["chunk_id"]]},
-       )
-       for document in chunkId_chunkDoc_list
-   ]
-    return combined_chunk_document_list
-      
 
 async def get_graph_document_list(
     llm, combined_chunk_document_list, allowedNodes, allowedRelationship,callback_handler, additional_instructions=None

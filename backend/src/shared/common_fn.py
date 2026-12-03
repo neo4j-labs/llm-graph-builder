@@ -350,9 +350,6 @@ def delete_uploaded_local_file(merged_file_path, file_name):
     file_path.unlink()
     logging.info(f'file {file_name} deleted successfully')
    
-def close_db_connection(graph, api_name):
-  if not graph._driver._closed:
-      logging.info(f"closing connection for {api_name} api")
       # graph._driver.close()   
   
 def create_gcs_bucket_folder_name_hashed(uri, file_name):

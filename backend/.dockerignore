@@ -21,13 +21,11 @@ chunks/
 merged_files/
 # The image downloads its own copy of the embedding model at build time
 local_model/
-# Tests, dev scripts and legacy test scripts
+# Tests and dev scripts
 tests/
 scripts/
-test_*.py
 Performance_test.py
 locustperf.py
-dbtest.py
 requirements-dev.txt
 pytest.ini
 ruff.toml

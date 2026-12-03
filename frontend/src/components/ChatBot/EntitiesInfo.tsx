@@ -7,6 +7,34 @@ import { parseEntity } from '../../utils/Utils';
 import GraphViewModal from '../Graph/GraphViewModal';
 import { handleGraphNodeClick } from './chatInfo';
 
+const MAX_VALUE_LENGTH = 200;
+
+/**
+ * Graph-mode rows are whatever the LLM-generated Cypher returned: nodes, text, numbers,
+ * lists or maps (e.g. collect({name, evidence})). React can't render plain objects,
+ * so every value is turned into readable text here.
+ */
+export const formatCypherValue = (value: unknown): string => {
+  if (value === null || value === undefined) {
+    return '—';
+  }
+  if (typeof value !== 'object') {
+    return String(value);
+  }
+  if (Array.isArray(value)) {
+    const text = value.map(formatCypherValue).join(', ');
+    return text.length > MAX_VALUE_LENGTH ? `${text.slice(0, MAX_VALUE_LENGTH)}…` : text;
+  }
+  const record = value as Record<string, unknown>;
+  for (const key of ['id', 'name', 'title']) {
+    if (record[key] !== undefined && record[key] !== null && typeof record[key] !== 'object') {
+      return String(record[key]);
+    }
+  }
+  const json = JSON.stringify(value);
+  return json.length > MAX_VALUE_LENGTH ? `${json.slice(0, MAX_VALUE_LENGTH)}…` : json;
+};
+
 const EntitiesInfo: FC<EntitiesProps> = ({ loading, mode, graphonly_entities, infoEntities }) => {
   const [neoNodes, setNeoNodes] = useState<any[]>([]);
   const [neoRels, setNeoRels] = useState<any[]>([]);
@@ -83,10 +111,7 @@ const EntitiesInfo: FC<EntitiesProps> = ({ loading, mode, graphonly_entities, in
                           variant='body-medium'
                           className='ml-2 text-ellipsis whitespace-nowrap overflow-hidden'
                         >
-                          {
-                            // @ts-ignore
-                            label[key].id ?? label[key]
-                          }
+                          {formatCypherValue((label as Record<string, unknown>)[key])}
                         </Typography>
                       </li>
                     ))}

@@ -43,9 +43,11 @@ class _StatusDataAccess:
 
 
 def test_roundtrip_tamper_and_expiry(monkeypatch):
-    token = session.encode_session({"uri": "neo4j+s://x", "password": "pw"})
-    assert session.decode_session(token)["password"] == "pw"
-    assert "pw" not in token  # encrypted, not just encoded
+    secret_pw = "correct-horse-battery-staple-4821"
+    token = session.encode_session({"uri": "neo4j+s://x", "password": secret_pw})
+    assert session.decode_session(token)["password"] == secret_pw
+    # Encrypted, not just encoded. (A long value: a 2-letter string can appear in base64 by chance.)
+    assert secret_pw not in token and "neo4j+s://x" not in token
     assert session.decode_session(token[:-4] + "AAAA") is None
     assert session.decode_session(None) is None and session.decode_session("garbage") is None
     monkeypatch.setenv("SESSION_SECRET", "another-secret")

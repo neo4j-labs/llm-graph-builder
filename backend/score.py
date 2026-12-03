@@ -99,11 +99,6 @@ def healthy() -> bool:
     return True
 
 
-def sick() -> bool:
-    """Return False for health check."""
-    return False
-
-
 class CustomGZipMiddleware:
     """Custom GZip middleware to compress responses for specific paths."""
 

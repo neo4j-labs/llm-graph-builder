@@ -422,12 +422,17 @@ def get_neo4j_retriever(graph, document_names,chat_mode_settings, score_threshol
         raise Exception(f"An error occurred while retrieving the Neo4jVector index or creating the retriever. Please drop and create a new vector index '{index_name}': {e}") from e 
 
 
+def chat_model_for(model):
+    """Diffbot only extracts graphs and cannot chat: answer with DEFAULT_DIFFBOT_CHAT_MODEL instead."""
+    if model and model.strip().lower() == "diffbot":
+        return get_value_from_env("DEFAULT_DIFFBOT_CHAT_MODEL", "openai_gpt_6_luna")
+    return model
+
+
 def setup_chat(model, graph, document_names, chat_mode_settings, embedding_provider, embedding_model):
     start_time = time.time()
     try:
-        if model == "diffbot":
-             model = get_value_from_env("DEFAULT_DIFFBOT_CHAT_MODEL","openai_gpt_6_luna")
-        
+        model = chat_model_for(model)
         llm, model_name, _ = get_llm(model=model)
         logging.info(f"Model called in chat: {model} (version: {model_name})")
 
@@ -567,6 +572,7 @@ def summarize_and_log(history, stored_messages, llm, graph=None):
       
 def create_graph_chain(model, graph):
     try:
+        model = chat_model_for(model)
         logging.info(f"Graph QA Chain using LLM model: {model}")
 
         cypher_llm,model_name, _ = get_llm(model)
@@ -588,7 +594,8 @@ def create_graph_chain(model, graph):
         return graph_chain,qa_llm,model_name
 
     except Exception as e:
-        logging.error(f"An error occurred while creating the GraphCypherQAChain instance. : {e}") 
+        logging.error(f"An error occurred while creating the GraphCypherQAChain instance. : {e}")
+        raise
 
 def get_graph_response(graph_chain, question):
     try:
@@ -614,6 +621,7 @@ def get_graph_response(graph_chain, question):
         logging.error(f"An error occurred while getting the graph response : {e}")
 
 def process_graph_response(model, graph, question, messages, history, session_id=None):
+    model_version = None
     try:
         graph_chain, qa_llm, model_version = create_graph_chain(model, graph)
         

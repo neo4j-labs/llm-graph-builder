@@ -10,8 +10,6 @@ from src.shared.llm_graph_builder_exception import LLMGraphBuilderException
 
 COMMUNITY_PROJECTION_NAME = "communities"
 NODE_PROJECTION = "!Chunk&!Document&!__Community__"
-NODE_PROJECTION_ENTITY = "__Entity__"
-MAX_WORKERS = 10
 MAX_COMMUNITY_LEVELS = 3 
 MIN_COMMUNITY_SIZE = 1 
 COMMUNITY_CREATION_DEFAULT_MODEL = "openai_gpt_6_luna"
