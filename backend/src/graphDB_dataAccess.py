@@ -250,12 +250,16 @@ class graphDBdataAccess:
     
     def verify_connectivity(self):
         """
-        Verify the database connection is alive using db.verifyConnectivity()
-        Returns True if connection is healthy, False otherwise
+        Verify the database connection is alive with a trivial query on the selected database
+        (server reachable, credentials valid, database online).
+        Returns True if connection is healthy, False otherwise.
+
+        Note: Neo4j has no `db.verifyConnectivity()` procedure (ProcedureNotFound), so the earlier
+        version always failed and /connect reported "Connection Failed" on healthy databases.
         """
         try:
-            result = self.graph.query("CALL db.verifyConnectivity()", session_params={"database": self.graph._database})
-            if result and result[0].get('outcome') == 'ok':
+            result = self.graph.query("RETURN 1 AS ok", session_params={"database": self.graph._database})
+            if result and result[0].get('ok') == 1:
                 logging.info("Database connectivity verified successfully")
                 return True
             else:
@@ -530,7 +534,7 @@ class graphDBdataAccess:
                 WHERE size(similar) > 0 
                 // remove duplicate subsets
                 with collect([n]+similar) as all
-                CALL {{ with all
+                CALL (all) {{
                     unwind all as nodes
                     with nodes, all
                     // skip current entry if it's smaller and a subset of any other entry
@@ -560,7 +564,7 @@ class graphDBdataAccess:
         logging.info(f'Nodes list to merge {nodes_list}')
         query = """
         UNWIND $rows AS row
-        CALL { with row
+        CALL (row) {
         MATCH (first) WHERE elementId(first) = row.firstElementId
         MATCH (rest) WHERE elementId(rest) IN row.similarElementIds
         WITH first, collect (rest) as rest

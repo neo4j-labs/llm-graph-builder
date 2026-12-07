@@ -9,6 +9,7 @@ import CustomModal from '../../../HOC/CustomModal';
 import { buttonCaptions } from '../../../utils/Constants';
 import { useCredentials } from '../../../context/UserCredentials';
 import { getEmbeddingModel } from '../../../utils/EmbeddingConfigUtils';
+import { saveAwsSecret } from '../../../utils/credentialStorage';
 
 const S3Modal: React.FC<S3ModalProps> = ({ hideModal, open }) => {
   const [bucketUrl, setBucketUrl] = useState<string>('');
@@ -57,7 +58,7 @@ const S3Modal: React.FC<S3ModalProps> = ({ hideModal, open }) => {
       localStorage.setItem('accesskey', accessKey);
     }
     if (accessKey.length) {
-      localStorage.setItem('secretkey', btoa(secretKey));
+      saveAwsSecret(secretKey); // sessionStorage only
     }
     if (isValid && accessKey.trim() != '' && secretKey.trim() != '') {
       if (!userCredentials) {

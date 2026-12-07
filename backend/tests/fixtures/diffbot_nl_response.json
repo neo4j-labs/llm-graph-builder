@@ -1,0 +1,30 @@
+{
+  "entities": [
+    {"name": "Mike Tung", "allUris": ["http://www.wikidata.org/entity/Q1"], "allTypes": [{"name": "person"}], "sentiment": 0.4, "confidence": 0.99},
+    {"name": "Diffbot", "allUris": ["http://www.wikidata.org/entity/Q2"], "allTypes": [{"name": "organization"}], "confidence": 0.98},
+    {"name": "Untyped thing", "allUris": [], "allTypes": []}
+  ],
+  "facts": [
+    {"entity": {"name": "Mike Tung", "allUris": ["http://www.wikidata.org/entity/Q1"], "allTypes": [{"name": "person"}]},
+     "property": {"name": "employee or member of"},
+     "value": {"name": "Diffbot", "allUris": ["http://www.wikidata.org/entity/Q2"], "allTypes": [{"name": "organization"}]},
+     "confidence": 0.95,
+     "evidence": [{"passage": "Mike Tung is the CEO of Diffbot."}],
+     "qualifiers": [{"property": {"name": "position held"}, "value": {"name": "CEO"}}]},
+    {"entity": {"name": "Diffbot", "allUris": ["http://www.wikidata.org/entity/Q2"], "allTypes": [{"name": "organization"}]},
+     "property": {"name": "headquarters"},
+     "value": {"name": "Menlo Park", "allUris": [], "allTypes": [{"name": "location"}]},
+     "confidence": 0.91,
+     "evidence": [{"passage": "Diffbot is based in Menlo Park."}]},
+    {"entity": {"name": "Mike Tung", "allUris": ["http://www.wikidata.org/entity/Q1"], "allTypes": [{"name": "person"}]},
+     "property": {"name": "date of birth"},
+     "value": {"name": "1980-01-01", "allUris": [], "allTypes": [{"name": "Date"}]},
+     "confidence": 0.9,
+     "evidence": [{"passage": "born in 1980"}]},
+    {"entity": {"name": "Diffbot", "allUris": ["http://www.wikidata.org/entity/Q2"], "allTypes": [{"name": "organization"}]},
+     "property": {"name": "founded by"},
+     "value": {"name": "Someone", "allUris": [], "allTypes": [{"name": "person"}]},
+     "confidence": 0.3,
+     "evidence": [{"passage": "low confidence"}]}
+  ]
+}

@@ -1,5 +1,5 @@
 import { NvlOptions } from '@neo4j-nvl/base';
-import { GraphType, OptionType, PatternOption } from '../types';
+import { PatternOption } from '../types';
 import { chatModeLables, getDateTime, getDescriptionForChatMode } from './Utils';
 import chatbotmessages from '../assets/ChatbotMessages.json';
 import schemaExamples from '../assets/newSchema.json';
@@ -166,9 +166,6 @@ export const DEFAULT_EMBEDDING_MODEL: EmbeddingModelOption = {
   label: 'Sentence Transformer all-MiniLM-L6-v2',
   value: 'sentence-transformer-all-MiniLM-L6-v2',
 };
-
-export const timeperpage = import.meta.env.VITE_TIME_PER_PAGE ? Number(import.meta.env.VITE_TIME_PER_PAGE) : 50;
-export const timePerByte = 0.2;
 export const largeFileSize = import.meta.env.VITE_LARGE_FILE_SIZE
   ? Number(import.meta.env.VITE_LARGE_FILE_SIZE)
   : 5 * 1024 * 1024;
@@ -340,19 +337,6 @@ export const queryMap: {
   DocChunkEntities: 'docChunkEntities',
 };
 
-// export const graphQuery: string = queryMap.DocChunkEntities;
-export const graphView: OptionType[] = [
-  { label: 'Lexical Graph', value: queryMap.DocChunks },
-  { label: 'Entity Graph', value: queryMap.Entities },
-  { label: 'Knowledge Graph', value: queryMap.DocChunkEntities },
-];
-
-export const intitalGraphType = (isGDSActive: boolean): GraphType[] => {
-  return isGDSActive
-    ? ['DocumentChunk', 'Entities', 'Communities'] // GDS is active, include communities
-    : ['DocumentChunk', 'Entities']; // GDS is inactive, exclude communities
-};
-
 export const graphLabels = {
   showGraphView: 'showGraphView',
   chatInfoView: 'chatInfoView',
@@ -400,11 +384,6 @@ export const appLabels = {
   selectedPatterns: 'Selected Patterns',
   dataImporterSchema: 'Schema from Data Importer',
 };
-
-export const LLMDropdownLabel = {
-  disabledModels: 'Disabled models are available in the development version. Access more models in our ',
-  devEnv: 'development environment',
-};
 export const getDefaultSchemaExamples = () => {
   return schemaExamples.map((example) => ({
     label: example.schema,
@@ -445,9 +424,3 @@ export const SKIP_AUTH = (import.meta.env.VITE_SKIP_AUTH ?? 'true') == 'true';
 export const sourceOptions: PatternOption[] = [{ label: 'Person', value: 'Person' }];
 export const typeOptions: PatternOption[] = [{ label: 'WORKS_FOR', value: 'WORKS_FOR' }];
 export const targetOptions: PatternOption[] = [{ label: 'Company', value: 'Company' }];
-
-export const LOCAL_KEYS = {
-  source: 'customSourceOptions',
-  type: 'customTypeOptions',
-  target: 'customTargetOptions',
-};

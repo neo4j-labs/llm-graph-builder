@@ -13,6 +13,7 @@ import { getNodeLabelsAndRelTypesFromText } from '../../../services/SchemaFromTe
 import { useFileContext } from '../../../context/UsersFiles';
 import { fetchEmbeddingModelAPI } from '../../../services/FetchEmbeddingModel';
 import { getEmbeddingConfig, setEmbeddingConfig } from '../../../utils/EmbeddingConfigUtils';
+import { saveConnection } from '../../../utils/credentialStorage';
 
 export default function ConnectionModal({
   open,
@@ -124,16 +125,13 @@ export default function ConnectionModal({
               content: 'Successfully created the vector index',
             });
             setConnectionStatus(true);
-            localStorage.setItem(
-              'neo4j.connection',
-              JSON.stringify({
-                uri: usercredential?.uri,
-                userName: usercredential?.userName,
-                password: btoa(usercredential.password ?? ''),
-                database: usercredential?.database,
-                userDbVectorIndex: 384,
-              })
-            );
+            saveConnection({
+              uri: usercredential?.uri,
+              userName: usercredential?.userName,
+              password: usercredential.password ?? '',
+              database: usercredential?.database,
+              userDbVectorIndex: 384,
+            });
           }
         } catch (error) {
           setVectorIndexLoading(false);
@@ -289,24 +287,21 @@ export default function ConnectionModal({
         setGdsActive(isgdsActive);
         setIsReadOnlyUser(isReadOnlyUser);
 
-        localStorage.setItem(
-          'neo4j.connection',
-          JSON.stringify({
-            uri: connectionURI,
-            userName: username,
-            password: btoa(password),
-            database: database,
-            userDbVectorIndex,
-            isgdsActive,
-            isReadOnlyUser,
-            isGCSActive,
-            chunksTobeProcess,
-            email: user?.email ?? '',
-            connection: 'connectAPI',
-            db_vector_dimension: response.data.data.db_vector_dimension,
-            application_dimension: response.data.data.application_dimension,
-          })
-        );
+        saveConnection({
+          uri: connectionURI,
+          userName: username,
+          password,
+          database: database,
+          userDbVectorIndex,
+          isgdsActive,
+          isReadOnlyUser,
+          isGCSActive,
+          chunksTobeProcess,
+          email: user?.email ?? '',
+          connection: 'connectAPI',
+          db_vector_dimension: response.data.data.db_vector_dimension,
+          application_dimension: response.data.data.application_dimension,
+        });
         setUserDbVectorIndex(response.data.data.db_vector_dimension);
         localStorage.setItem(
           'embedding.dimensions',

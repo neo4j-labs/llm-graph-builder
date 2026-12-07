@@ -10,8 +10,6 @@ from src.shared.llm_graph_builder_exception import LLMGraphBuilderException
 
 COMMUNITY_PROJECTION_NAME = "communities"
 NODE_PROJECTION = "!Chunk&!Document&!__Community__"
-NODE_PROJECTION_ENTITY = "__Entity__"
-MAX_WORKERS = 10
 MAX_COMMUNITY_LEVELS = 3 
 MIN_COMMUNITY_SIZE = 1 
 COMMUNITY_CREATION_DEFAULT_MODEL = "openai_gpt_6_luna"
@@ -38,8 +36,7 @@ CREATE_COMMUNITY_LEVELS = """
 MATCH (e:`__Entity__`)
 WHERE e.communities is NOT NULL
 UNWIND range(0, size(e.communities) - 1 , 1) AS index
-CALL {
-  WITH e, index
+CALL (e, index) {
   WITH e, index
   WHERE index = 0
   MERGE (c:`__Community__` {id: toString(index) + '-' + toString(e.communities[index])})
@@ -47,8 +44,7 @@ CALL {
   MERGE (e)-[:IN_COMMUNITY]->(c)
   RETURN count(*) AS count_0
 }
-CALL {
-  WITH e, index
+CALL (e, index) {
   WITH e, index
   WHERE index > 0
   MERGE (current:`__Community__` {id: toString(index) + '-' + toString(e.communities[index])})

@@ -1,0 +1,6 @@
+# Dev / CI only. Not installed in the runtime image.
+-r requirements.txt
+pytest==9.2.0
+pytest-asyncio==1.4.1.post1
+ruff==0.17.3
+pip-audit==2.10.1

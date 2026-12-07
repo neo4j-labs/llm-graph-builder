@@ -8,8 +8,7 @@ WITH docs, d
 ORDER BY d.createdAt DESC
 
 // Fetch chunks for documents, currently with limit
-CALL {{
-  WITH d
+CALL (d) {{
   OPTIONAL MATCH chunks = (d)<-[:PART_OF|FIRST_CHUNK]-(c:Chunk)
   RETURN c, chunks LIMIT {graph_chunk_limit}
 }}
@@ -25,8 +24,7 @@ WITH *,
        WHERE other IN selectedChunks | p]] AS chunkRels
 
 // Fetch entities and relationships between entities
-CALL {{
-  WITH selectedChunks
+CALL (selectedChunks) {{
   UNWIND selectedChunks AS c
   OPTIONAL MATCH entities = (c:Chunk)-[:HAS_ENTITY]->(e)
   OPTIONAL MATCH entityRels = (e)--(e2:!Chunk) 
@@ -43,8 +41,7 @@ WITH docs, chunks, chunkRels,
 
 WITH *
 
-CALL {{
-  WITH entity
+CALL (entity) {{
   UNWIND entity AS n
   OPTIONAL MATCH community = (n:__Entity__)-[:IN_COMMUNITY]->(p:__Community__)
   OPTIONAL MATCH parentcommunity = (p)-[:PARENT_COMMUNITY*]->(p2:__Community__) 
@@ -55,16 +52,14 @@ CALL {{
 WITH apoc.coll.flatten(docs + chunks + chunkRels + entities + entityRels + communities + parentCommunities, true) AS paths
 
 // Distinct nodes and relationships
-CALL {{
-  WITH paths 
+CALL (paths) {{
   UNWIND paths AS path 
   UNWIND nodes(path) AS node 
   WITH distinct node 
   RETURN collect(node /* {{.*, labels:labels(node), elementId:elementId(node), embedding:null, text:null}} */) AS nodes 
 }}
 
-CALL {{
-  WITH paths 
+CALL (paths) {{
   UNWIND paths AS path 
   UNWIND relationships(path) AS rel 
   RETURN collect(distinct rel) AS rels 
@@ -241,7 +236,6 @@ RETURN
 
 
 ## CHAT SETUP
-CHAT_MAX_TOKENS = 1000
 CHAT_SEARCH_KWARG_SCORE_THRESHOLD = 0.5
 CHAT_DOC_SPLIT_SIZE = 3000
 CHAT_EMBEDDING_FILTER_SCORE_THRESHOLD = 0.10
@@ -344,7 +338,7 @@ MATCH (chunk)-[:PART_OF]->(d:Document)
 // aggregate chunk-details
 WITH d, collect(DISTINCT {chunk: chunk, score: score}) AS chunks, avg(score) as avg_score
 // fetch entities
-CALL { WITH chunks
+CALL (chunks) {
 UNWIND chunks as chunkScore
 WITH chunkScore.chunk as chunk
 """

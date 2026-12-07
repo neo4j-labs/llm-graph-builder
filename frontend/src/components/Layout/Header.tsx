@@ -22,6 +22,8 @@ import { HeaderProp } from '../../types';
 import { downloadClickHandler, getIsLoading } from '../../utils/Utils';
 import Profile from '../User/Profile';
 import { useAuth0 } from '@auth0/auth0-react';
+import { clearStoredPassword } from '../../utils/credentialStorage';
+import { clearSessionAPI } from '../../services/ConnectAPI';
 
 const Header: React.FC<HeaderProp> = ({ chatOnly, deleteOnClick, setOpenConnection, showBackButton }) => {
   const { colorMode, toggleColorMode } = useContext(ThemeWrapperContext);
@@ -40,6 +42,8 @@ const Header: React.FC<HeaderProp> = ({ chatOnly, deleteOnClick, setOpenConnecti
     setShowDisconnectButton(false);
     setUserCredentials({ uri: '', password: '', userName: '', database: '', email: '' });
     localStorage.removeItem('neo4j.connection');
+    clearStoredPassword();
+    clearSessionAPI();
     if (setOpenConnection) {
       setOpenConnection((prev) => ({ ...prev, openPopUp: true }));
     }
@@ -61,12 +65,12 @@ const Header: React.FC<HeaderProp> = ({ chatOnly, deleteOnClick, setOpenConnecti
     const isLoading = getIsLoading(messages);
     if (session) {
       const neo4jConnection = JSON.parse(session);
-      const { uri, userName, password, database } = neo4jConnection;
+      const { uri, userName, database } = neo4jConnection;
       const [, port] = uri.split(':');
-      const encodedPassword = btoa(password);
+      // No password in the URL (history, logs, Referer). The chat-only page reads it from sessionStorage.
       const chatUrl = `/chat-only?uri=${encodeURIComponent(
         uri
-      )}&user=${userName}&password=${encodedPassword}&database=${database}&port=${port}&connectionStatus=${connectionStatus}`;
+      )}&user=${userName}&database=${database}&port=${port}&connectionStatus=${connectionStatus}`;
       navigate(chatUrl, { state: { messages, isLoading } });
     } else if (connectionStatus) {
       const chatUrl = `/chat-only?connectionStatus=${connectionStatus}`;

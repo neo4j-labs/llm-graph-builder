@@ -92,40 +92,6 @@ export const statusCheck = (status: string) => {
   }
 };
 
-// Graph Functions
-export const constructQuery = (queryTochange: string, docLimit: string) => {
-  return `MATCH docs = (d:Document {status:'Completed'}) 
-  WITH docs, d ORDER BY d.createdAt DESC 
-  LIMIT ${docLimit}
-  CALL { WITH d
-    OPTIONAL MATCH chunks=(d)<-[:PART_OF]-(c:Chunk)
-    RETURN chunks, c LIMIT 50
-  }
-  WITH [] 
-  ${queryTochange}
-  AS paths
-  CALL { WITH paths UNWIND paths AS path UNWIND nodes(path) as node RETURN collect(distinct node) as nodes }
-  CALL { WITH paths UNWIND paths AS path UNWIND relationships(path) as rel RETURN collect(distinct rel) as rels }
-  RETURN nodes, rels`;
-};
-
-export const constructDocQuery = (queryTochange: string) => {
-  return `
-MATCH docs = (d:Document {status:'Completed'}) 
-WHERE d.fileName = $document_name
-WITH docs, d ORDER BY d.createdAt DESC 
-CALL { WITH d
-  OPTIONAL MATCH chunks=(d)<-[:PART_OF]-(c:Chunk)
-  RETURN chunks, c LIMIT 50
-}
-WITH [] 
-${queryTochange}
-AS paths
-CALL { WITH paths UNWIND paths AS path UNWIND nodes(path) as node RETURN collect(distinct node) as nodes }
-CALL { WITH paths UNWIND paths AS path UNWIND relationships(path) as rel RETURN collect(distinct rel) as rels }
-RETURN nodes, rels`;
-};
-
 export const getSize = (node: any) => {
   if (node.labels[0] == 'Document') {
     return 40;
@@ -161,16 +127,6 @@ export const getIcon = (node: any) => {
   }
   return undefined;
 };
-export function extractPdfFileName(url: string): string {
-  const splitUrl = url.split('/');
-  const [encodedFileName] = splitUrl[splitUrl.length - 1].split('?');
-  const decodedFileName = decodeURIComponent(encodedFileName);
-  if (decodedFileName.includes('/')) {
-    const splitedstr = decodedFileName.split('/');
-    return splitedstr[splitedstr.length - 1];
-  }
-  return decodedFileName;
-}
 
 export const processGraphData = (neoNodes: ExtendedNode[], neoRels: ExtendedRelationship[]) => {
   const schemeVal: Scheme = {};
@@ -408,10 +364,6 @@ export const parseEntity = (entity: Entity) => {
     label = 'Entity';
   }
   return { label, text };
-};
-
-export const titleCheck = (title: string) => {
-  return title === 'Chunk' || title === 'Document';
 };
 
 export const getFileSourceStatus = (item: SourceNode) => {
@@ -931,10 +883,6 @@ export const deduplicateByFullPattern = (arrays: { value: string; label: string 
     }
   });
   return result;
-};
-
-export const importerValidation = (url: string) => {
-  return url.trim() !== '' && /^https:\/\/console-preview\.neo4j\.io\/tools\/import\/models(\/.*)?$/i.test(url);
 };
 
 export const isNeo4jUser = (email?: string): boolean => {

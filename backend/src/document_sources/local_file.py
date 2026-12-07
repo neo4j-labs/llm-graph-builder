@@ -43,7 +43,7 @@ def load_document_content(file_path):
     Returns:
         tuple: (loader, encoding_flag)
             loader: Document loader instance.
-            encoding_flag (bool): True if non-UTF-8 encoding was used for .txt files.
+            encoding_flag (bool): True for .txt files (read directly, no unstructured partitioning).
     """
     file_extension = Path(file_path).suffix.lower()
     encoding_flag = False
@@ -51,14 +51,19 @@ def load_document_content(file_path):
         loader = PyMuPDFLoader(file_path)
         return loader, encoding_flag
     if file_extension == ".txt":
-        encoding = detect_encoding(file_path)
-        logging.info("Detected encoding for text file: %s", encoding)
-        if encoding.lower() == "utf-8":
-            loader = UnstructuredFileLoader(file_path, mode="elements", autodetect_encoding=True)
-            return loader, encoding_flag
-        with open(file_path, encoding=encoding, errors="replace") as f:
-            content = f.read()
-        loader = ListLoader([Document(page_content=content, metadata={"source": file_path})])
+        # Plain text is read directly (UnstructuredFileLoader took ~10 s per file and
+        # joined elements without separators).
+        # Strict UTF-8 first; otherwise the chardet-detected encoding.
+        try:
+            with open(file_path, encoding="utf-8") as f:
+                content = f.read()
+            encoding = "utf-8"
+        except UnicodeDecodeError:
+            encoding = detect_encoding(file_path)
+            with open(file_path, encoding=encoding, errors="replace") as f:
+                content = f.read()
+        logging.info("Read text file with encoding: %s", encoding)
+        loader = ListLoader([Document(page_content=content, metadata={"source": str(file_path)})])
         encoding_flag = True
         return loader, encoding_flag
     loader = UnstructuredFileLoader(file_path, mode="elements", autodetect_encoding=True)

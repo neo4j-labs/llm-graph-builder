@@ -6,7 +6,7 @@ export async function triggerStatusUpdateAPI(name: string, datahandler: (i: even
   const params = new URLSearchParams();
 
   // EventSource cannot send an Authorization header, so the token goes as a query param
-  // Credentials are retrieved from server-side session (stored via /connect or /upload)
+  // Credentials come from the encrypted session cookie set by any credentialed request (e.g. /connect)
   const token = await getAuthToken();
   if (token) {
     params.append('access_token', token);
@@ -17,7 +17,8 @@ export async function triggerStatusUpdateAPI(name: string, datahandler: (i: even
     ? `${url()}/update_extract_status/${name}?${queryString}`
     : `${url()}/update_extract_status/${name}`;
 
-  const eventSource = new EventSource(requestUrl);
+  // The backend reads the Neo4j credentials from the encrypted session cookie.
+  const eventSource = new EventSource(requestUrl, { withCredentials: true });
   eventSource.onmessage = (event) => {
     const eventResponse = JSON.parse(event.data);
     if (

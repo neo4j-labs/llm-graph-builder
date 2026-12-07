@@ -15,6 +15,7 @@ import { envConnectionAPI } from '../../services/ConnectAPI';
 import { showErrorToast } from '../../utils/Toasts';
 import { useAuth0 } from '@auth0/auth0-react';
 import { SKIP_AUTH } from '../../utils/Constants';
+import { getStoredPassword } from '../../utils/credentialStorage';
 
 const loadChatHistory = async (setMessages: Dispatch<SetStateAction<Messages[]>>) => {
   try {
@@ -65,7 +66,10 @@ const ChatContent: React.FC<ChatProps> = ({ chatMessages }) => {
         const storedCredentials = localStorage.getItem('neo4j.connection');
         if (storedCredentials) {
           const parsed = JSON.parse(storedCredentials) as UserCredentials;
-          parsed.password = atob(parsed.password as string);
+          parsed.password = getStoredPassword();
+          if (!parsed.password) {
+            return false; // new browser session -> ask for the password again
+          }
           setUserCredentials(parsed);
           setConnectionStatus(Boolean(parsed.connection === 'connectAPI'));
           setShowDisconnectButton(true);
@@ -89,13 +93,16 @@ const ChatContent: React.FC<ChatProps> = ({ chatMessages }) => {
     const urlParams = new URLSearchParams(window.location.search);
     const uri = urlParams.get('uri');
     const user = urlParams.get('user');
+    // The in-app popout no longer puts the password in the URL; it reads it from sessionStorage.
+    // A password in the URL (older/external links) is still accepted and stripped from the address bar below.
     const encodedPassword = urlParams.get('password');
+    const password = encodedPassword ? atob(atob(encodedPassword)) : getStoredPassword();
     const database = urlParams.get('database');
     const port = urlParams.get('port');
     const email = urlParams.get('email');
     const openModal = urlParams.get('open') === 'true';
     const connectionStatus = urlParams.get('connectionStatus') === 'true';
-    if (openModal || !(uri && user && encodedPassword && database && port)) {
+    if (openModal || !(uri && user && password && database && port)) {
       if (connectionStatus) {
         setShowBackButton();
         setConnectionStatus(connectionStatus);
@@ -112,7 +119,7 @@ const ChatContent: React.FC<ChatProps> = ({ chatMessages }) => {
       const credentialsForAPI: UserCredentials = {
         uri,
         userName: user,
-        password: atob(atob(encodedPassword)),
+        password,
         database,
         port,
         email: email ?? '',

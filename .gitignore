@@ -178,3 +178,6 @@ startupfrontend.sh
 /crab
 .mcp.json
 mcp.json
+
+# DEV session-cookie key (src/session.py); never commit
+backend/.session_secret

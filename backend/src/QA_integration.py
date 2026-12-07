@@ -29,6 +29,7 @@ from langchain_ollama import ChatOllama
 
 # Local imports
 from src.llm import get_llm
+from src.security import read_only_graph
 from src.shared.common_fn import load_embedding_model, get_value_from_env
 from src.shared.constants import (
     CHAT_SYSTEM_TEMPLATE, CHAT_DOCUMENT_LIMIT, DEFAULT_DOCUMENT_LIMIT, CHAT_ENTITY_VECTOR_MODE,
@@ -421,12 +422,17 @@ def get_neo4j_retriever(graph, document_names,chat_mode_settings, score_threshol
         raise Exception(f"An error occurred while retrieving the Neo4jVector index or creating the retriever. Please drop and create a new vector index '{index_name}': {e}") from e 
 
 
+def chat_model_for(model):
+    """Diffbot only extracts graphs and cannot chat: answer with DEFAULT_DIFFBOT_CHAT_MODEL instead."""
+    if model and model.strip().lower() == "diffbot":
+        return get_value_from_env("DEFAULT_DIFFBOT_CHAT_MODEL", "openai_gpt_6_luna")
+    return model
+
+
 def setup_chat(model, graph, document_names, chat_mode_settings, embedding_provider, embedding_model):
     start_time = time.time()
     try:
-        if model == "diffbot":
-             model = get_value_from_env("DEFAULT_DIFFBOT_CHAT_MODEL","openai_gpt_6_luna")
-        
+        model = chat_model_for(model)
         llm, model_name, _ = get_llm(model=model)
         logging.info(f"Model called in chat: {model} (version: {model_name})")
 
@@ -509,6 +515,9 @@ def process_chat_response(messages, history, question, model, graph, document_na
             "user": "chatbot"
         }
 
+_SUMMARY_LOCK = threading.Lock()
+
+
 def summarize_and_log(history, stored_messages, llm, graph=None):
     logging.info("Starting summarization in a separate thread.")
     if not stored_messages:
@@ -541,17 +550,18 @@ def summarize_and_log(history, stored_messages, llm, graph=None):
 
         summary_message_for_db = AIMessage(content=summary_text)
 
-        with threading.Lock():
+        # One shared lock so concurrent summaries don't interleave clear()/add_message()
+        # (the previous `with threading.Lock():` created a new lock per call, so it never locked).
+        with _SUMMARY_LOCK:
             try:
                 history.clear()
                 history.add_user_message("Our current conversation summary till now")
                 history.add_message(summary_message_for_db)
             except Exception as e:
-                logging.warning(f"Could not save to database history (driver likely closed): {e}. Falling back to local history.")
-                if session_id:
-                    local_history = SessionChatHistory.get_chat_history(session_id)
-                    local_history.add_message(HumanMessage(content="Our current conversation summary till now"))
-                    local_history.add_message(summary_message_for_db)
+                # There is no local history to fall back to: the stored history stays
+                # unsummarised until the next successful summary.
+                logging.warning(f"Could not save the chat summary to the database history: {e}")
+                return False
 
         logging.info(f"Chat History summarized in {time.time() - start_time:.2f} seconds")
         return True
@@ -562,6 +572,7 @@ def summarize_and_log(history, stored_messages, llm, graph=None):
       
 def create_graph_chain(model, graph):
     try:
+        model = chat_model_for(model)
         logging.info(f"Graph QA Chain using LLM model: {model}")
 
         cypher_llm,model_name, _ = get_llm(model)
@@ -570,8 +581,10 @@ def create_graph_chain(model, graph):
             cypher_llm=cypher_llm,
             qa_llm=qa_llm,
             validate_cypher= True,
-            graph=graph,
+            # Generated Cypher runs in a READ transaction; writes are rejected by the server.
+            graph=read_only_graph(graph),
             # verbose=True, 
+            # Required opt-in flag of GraphCypherQAChain; the read-only graph above is the actual control.
             allow_dangerous_requests=True,
             return_intermediate_steps = True,
             top_k=3
@@ -581,7 +594,8 @@ def create_graph_chain(model, graph):
         return graph_chain,qa_llm,model_name
 
     except Exception as e:
-        logging.error(f"An error occurred while creating the GraphCypherQAChain instance. : {e}") 
+        logging.error(f"An error occurred while creating the GraphCypherQAChain instance. : {e}")
+        raise
 
 def get_graph_response(graph_chain, question):
     try:
@@ -607,6 +621,7 @@ def get_graph_response(graph_chain, question):
         logging.error(f"An error occurred while getting the graph response : {e}")
 
 def process_graph_response(model, graph, question, messages, history, session_id=None):
+    model_version = None
     try:
         graph_chain, qa_llm, model_version = create_graph_chain(model, graph)
         

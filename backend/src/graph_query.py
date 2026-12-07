@@ -174,26 +174,6 @@ def extract_relationships(records):
         logging.error("graph_query module: An error occurred while extracting relationships from records", exc_info=True)
 
 
-def get_completed_documents(driver):
-    """
-    Retrieves the names of all documents with the status 'Completed' from the database.
-    """
-    docs_query = "MATCH(node:Document {status:'Completed'}) RETURN node"
-    
-    try:
-        logging.info("Executing query to retrieve completed documents.")
-        records, summary, keys = driver.execute_query(docs_query)
-        logging.info(f"Query executed successfully, retrieved {len(records)} records.")
-        documents = [record["node"]["fileName"] for record in records]
-        logging.info("Document names extracted successfully.")
-        
-    except Exception as e:
-        logging.error(f"An error occurred: {e}")
-        documents = []
-    
-    return documents
-
-
 def get_graph_results(credentials, document_names):
     """
     Retrieves graph data by executing a specified Cypher query using credentials and parameters provided.

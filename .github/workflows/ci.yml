@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, dev, graphrag_changes, "overhaul/**"]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      neo4j:
+        image: neo4j:5
+        env:
+          NEO4J_AUTH: neo4j/ci-test-password
+          NEO4J_PLUGINS: '["apoc"]'
+        ports:
+          - 7687:7687
+        options: >-
+          --health-cmd "cypher-shell -u neo4j -p ci-test-password 'RETURN 1'"
+          --health-interval 10s --health-timeout 10s --health-retries 20
+    env:
+      NEO4J_URI: neo4j://localhost:7687
+      NEO4J_USERNAME: neo4j
+      NEO4J_PASSWORD: ci-test-password
+      NEO4J_DATABASE: neo4j
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
+      - name: System libraries
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libmagic1 poppler-utils
+      - name: Install
+        run: pip install -r requirements-dev.txt
+      - name: Ruff
+        run: ruff check .
+      - name: Unit tests
+        run: pytest
+      - name: Cache embedding model
+        uses: actions/cache@v4
+        with:
+          path: backend/local_model
+          key: minilm-l6-v2
+      - name: Integration tests (Neo4j)
+        run: pytest -m neo4j
+      - name: pip-audit (report only)
+        continue-on-error: true
+        run: pip-audit --progress-spinner off
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      HUSKY: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: yarn
+          cache-dependency-path: frontend/yarn.lock
+      - name: Install
+        run: yarn install --frozen-lockfile
+      # Baseline at a728de68: 0 errors, 110 warnings (mostly no-console). The package.json
+      # script uses --max-warnings 0; the later flag wins, so this ratchets: no NEW warnings.
+      # Lower the number as warnings are fixed.
+      - name: Lint
+        run: yarn lint --max-warnings 110
+      - name: Build
+        run: yarn build
+      - name: yarn audit (report only)
+        continue-on-error: true
+        run: yarn audit --groups dependencies

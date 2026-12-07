@@ -1,0 +1,15 @@
+Acme Robotics is a robotics company founded in 2011 by Maria Chen and David Okafor in Pune, India.
+Maria Chen serves as the chief executive officer, while David Okafor leads the engineering division.
+The company builds warehouse automation systems and sells them to logistics firms such as Northwind Freight and Blue Harbor Shipping.
+
+In 2019 Acme Robotics acquired Sensora, a small startup based in Berlin that develops lidar sensors.
+Sensora's founder, Lukas Weber, joined Acme Robotics as head of perception research.
+After the acquisition, Acme opened a research lab in Berlin, which now employs about forty engineers.
+
+Acme Robotics partners with the Indian Institute of Science on a joint research program about multi-robot path planning.
+The program is funded by a grant from the Department of Science and Technology.
+Priya Natarajan, a professor at the Indian Institute of Science, is the principal investigator of the program.
+
+The company's flagship product is the Atlas-3 picking robot, released in 2022.
+Atlas-3 uses Sensora lidar sensors and runs on an operating system called FleetOS, which Acme developed in-house.
+Northwind Freight deployed two hundred Atlas-3 robots across five warehouses in 2023.

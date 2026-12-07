@@ -70,6 +70,37 @@ Update the environment variable in `.env` file. Refer example.env in backend fol
 
 `NEO4J_PASSWORD` : Neo4j database user password
 
+### Extraction engine
+
+`EXTRACTION_ENGINE` : `langchain` (default, `LLMGraphTransformer`) or `graphrag` (neo4j-graphrag `LLMEntityRelationExtractor`, `src/extraction/`). Both write the same graph shape. Diffbot always uses `langchain`.
+
+### Security and sessions
+
+`ENV` : `DEV` (default) or `PROD`. With `PROD` the server refuses to start unless `ALLOWED_FRONTEND_ORIGINS` lists explicit origins (no `*`), `AUTHENTICATION_REQUIRED=true` with `AUTH0_DOMAIN` set, and `SESSION_SECRET` is set.
+
+`SESSION_SECRET` : key for the encrypted, HttpOnly session cookie that the status endpoints (`/update_extract_status`, `/document_status`) read the Neo4j credentials from. Use the same value on every instance. In DEV, if empty, a key is generated once in `backend/.session_secret` (git-ignored).
+
+In `PROD`, Neo4j URIs must use `neo4j+s://` or `bolt+s://` and a public host. Only if your prod database has no TLS or is on a private network, set `ALLOW_INSECURE_NEO4J=true` / `ALLOW_PRIVATE_NEO4J=true`.
+
+## Tests
+
+Use Python 3.12 (same as the Docker image) and install the dev requirements:
+> pip install -r requirements-dev.txt
+
+Unit and API tests (no database or LLM needed):
+> pytest
+
+End-to-end tests against a real Neo4j (they create uniquely named data and delete it afterwards; use a test database):
+> NEO4J_URI=... NEO4J_USERNAME=... NEO4J_PASSWORD=... NEO4J_DATABASE=... pytest -m neo4j
+
+Live check of the graphrag engine against real LLM providers, using the keys in `.env` (spends a few tokens):
+> GRAPHRAG_LIVE_MODELS=openai_gpt_6_luna,anthropic_claude_5_5_sonnet pytest -m llm -s
+
+Lint:
+> ruff check .
+
+Compare extraction engines on the golden documents (`tests/golden/`) with a running backend:
+> python scripts/golden_baseline.py --model openai_gpt_6_luna --engine graphrag
 
 ## Contact
 For questions or support, feel free to contact us at christopher.crosbie@neo4j.com or michael.hunger@neo4j.com

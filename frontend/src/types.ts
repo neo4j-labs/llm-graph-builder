@@ -271,7 +271,6 @@ export type ChatbotProps = {
   isChatOnly?: boolean;
   isDeleteChatLoading: boolean;
 };
-export interface WikipediaModalTypes extends Omit<S3ModalProps, ''> {}
 
 export interface GraphViewModalProps {
   open: boolean;
@@ -284,10 +283,6 @@ export interface GraphViewModalProps {
 }
 
 export type GraphType = 'Entities' | 'DocumentChunk' | 'Communities';
-
-export type PartialLabelNode = Partial<Node> & {
-  labels: string;
-};
 
 export interface CheckboxSectionProps {
   graphType: GraphType[];
@@ -317,11 +312,6 @@ export interface URLSCAN_RESPONSE {
   error?: string;
   file_source?: string;
   data?: any;
-}
-export interface statusAPI {
-  status: string;
-  message: string;
-  file_name?: fileName;
 }
 export interface statusupdate {
   status: string;
@@ -375,8 +365,6 @@ export interface BannerAlertProps extends Omit<alertStateType, 'alertType'> {
 }
 export type Scheme = Record<string, string>;
 
-export type LabelCount = Record<string, number>;
-
 export interface LegendChipProps {
   scheme: Scheme;
   label: string;
@@ -400,10 +388,6 @@ export interface orphanNodeProps {
   e: orphanNode;
   checked?: boolean;
   similar?: orphanNode[];
-}
-export interface labelsAndTypes {
-  labels: string[];
-  relationshipTypes: string[];
 }
 interface orphanTotalNodes {
   total: number;
@@ -542,18 +526,9 @@ export interface eventResponsetypes extends Omit<SourceNode, 'total_chunks' | 'p
   processingTime: number;
 }
 
-export type Nullable<Type> = Type | null;
-
-export type LabelColors = 'default' | 'success' | 'info' | 'warning' | 'danger' | undefined;
-
 export interface HoverableLinkProps {
   url: string;
   children: React.ReactNode;
-}
-
-export interface ChunkEntitiesProps {
-  userCredentials: UserCredentials | null;
-  chunkIds: string[];
 }
 
 export interface CHATINFO_RESPONSE {
@@ -600,9 +575,6 @@ export interface uploadData {
   file_name: string;
   message: string;
 }
-export interface UploadResponse extends Partial<commonserverresponse> {
-  data: uploadData;
-}
 export interface LargefilesProps {
   Files: CustomFile[];
   handleToggle: (ischecked: boolean, id: string) => void;
@@ -610,10 +582,6 @@ export interface LargefilesProps {
 }
 
 export interface MessagesContextProviderProps {
-  children: ReactNode;
-}
-
-export interface GraphContextProviderProps {
   children: ReactNode;
 }
 
@@ -667,18 +635,6 @@ export interface Menuitems {
 }
 export type Vertical = 'top' | 'bottom';
 export type Horizontal = 'left' | 'right' | 'center';
-export interface Origin {
-  vertical: Vertical;
-  horizontal: Horizontal;
-}
-
-export type GraphStatsLabels = Record<
-  string,
-  {
-    count: number;
-    properties: Record<string, string>;
-  }
->;
 
 export interface ExtendedNode extends Node {
   labels: string[];
@@ -762,13 +718,6 @@ export interface DrawerChatbotProps {
   connectionStatus: boolean;
 }
 
-export interface ChatOnlyProps {
-  clearHistoryData: boolean;
-  messages: Messages[];
-  connectionStatus: boolean;
-  isReadOnlyUser: boolean;
-}
-
 export interface ContextProps {
   userCredentials: UserCredentials | null;
   setUserCredentials: (UserCredentials: UserCredentials) => void;
@@ -796,11 +745,6 @@ export interface MessageContextType {
   setClearHistoryData: Dispatch<SetStateAction<boolean>>;
   isDeleteChatLoading: boolean;
   setIsDeleteChatLoading: Dispatch<SetStateAction<boolean>>;
-}
-
-export interface GraphContextType {
-  loadingGraph: boolean;
-  setLoadingGraph: Dispatch<SetStateAction<boolean>>;
 }
 
 export interface DatabaseStatusProps {
@@ -854,11 +798,6 @@ export interface nodeDetailsProps {
   entitydetails?: entity[];
   communitydetails?: community[];
 }
-
-export type entityProps = {
-  entityids: [];
-  relationshipids: [];
-};
 
 export interface showTextFromSchemaDialogType {
   triggeredFrom: string;
@@ -1012,22 +951,6 @@ export type GraphPropertiesPanelProps = {
   inspectedItem: BasicNode | BasicRelationship;
   newScheme: Scheme;
 };
-
-export type withId = {
-  id: string;
-};
-
-export interface GraphViewHandlerProps {
-  nodeValues?: ExtendedNode[];
-  relationshipValues?: ExtendedRelationship[];
-  fill?: 'text' | 'filled' | 'outlined';
-  label?: string;
-  viewType?: string;
-  buttonLabel: string;
-  graphonly_entities?: [];
-  entityInfo?: Entity[];
-  mode?: string;
-}
 
 export interface ChatProps {
   chatMessages: Messages[];
