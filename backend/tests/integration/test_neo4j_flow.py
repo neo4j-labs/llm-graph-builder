@@ -106,9 +106,11 @@ def test_upload_extract_query_delete(client, neo4j_creds, driver, monkeypatch, t
     else:
         _install_fake_graphrag_llm(monkeypatch, suffix)
 
-    # 1. connect
+    # 1. connect (the reply must carry real connection info, not just status "Success")
     body = client.post("/connect", data=neo4j_creds).json()
     assert body["status"] == "Success", body
+    assert "Connection Failed" not in str(body["data"].get("message", "")), body
+    assert "db_vector_dimension" in body["data"], body
 
     # 2. upload (single chunk)
     text = ("Alice is a software engineer. She works at Acme, a graph database company. " * 20).encode()

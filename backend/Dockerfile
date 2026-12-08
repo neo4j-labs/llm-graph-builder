@@ -29,6 +29,7 @@ COPY requirements.txt /code/
 # --no-cache-dir --upgrade 
 RUN pip install --upgrade pip
 RUN pip install -r requirements.txt
+RUN python -m spacy download en_core_web_sm
 
 # model.safetensors is written with mode 600 (owner root) and the app runs as user 'app',
 # so the model is made readable in this same layer (a separate RUN would duplicate 90 MB).

@@ -29,6 +29,7 @@ from langchain_ollama import ChatOllama
 
 # Local imports
 from src.llm import get_llm
+from src.extraction import GRAPHRAG, extraction_engine
 from src.security import read_only_graph
 from src.shared.common_fn import load_embedding_model, get_value_from_env
 from src.shared.constants import (
@@ -229,6 +230,27 @@ def format_documents(documents, model,chat_mode_settings):
     
     return "\n\n".join(formatted_docs), sources,entities,global_communities
 
+def build_chat_result(docs, sources, entitydetails, communities, chat_mode_settings):
+    """Sources / node details / entities for the chat response (shared by both chat engines)."""
+    result = {'sources': list(), 'nodedetails': dict(), 'entities': dict()}
+    node_details = {"chunkdetails":list(),"entitydetails":list(),"communitydetails":list()}
+    entities = {'entityids':list(),"relationshipids":list()}
+
+    if chat_mode_settings["mode"] == CHAT_ENTITY_VECTOR_MODE:
+        node_details["entitydetails"] = entitydetails
+
+    elif chat_mode_settings["mode"] == CHAT_GLOBAL_VECTOR_FULLTEXT_MODE:
+        node_details["communitydetails"] = communities
+    else:
+        sources_and_chunks = get_sources_and_chunks(sources, docs)
+        result['sources'] = sources_and_chunks['sources']
+        node_details["chunkdetails"] = sources_and_chunks["chunkdetails"]
+        entities.update(entitydetails)
+
+    result["nodedetails"] = node_details
+    result["entities"] = entities
+    return result
+
 def get_clean_text(msg):
     if isinstance(msg.content, str):
         return msg.content
@@ -250,23 +272,7 @@ def process_documents(docs, question, messages, llm, model,chat_mode_settings):
             "input": question
         })
 
-        result = {'sources': list(), 'nodedetails': dict(), 'entities': dict()}
-        node_details = {"chunkdetails":list(),"entitydetails":list(),"communitydetails":list()}
-        entities = {'entityids':list(),"relationshipids":list()}
-
-        if chat_mode_settings["mode"] == CHAT_ENTITY_VECTOR_MODE:
-            node_details["entitydetails"] = entitydetails
-
-        elif chat_mode_settings["mode"] == CHAT_GLOBAL_VECTOR_FULLTEXT_MODE:
-            node_details["communitydetails"] = communities
-        else:
-            sources_and_chunks = get_sources_and_chunks(sources, docs)
-            result['sources'] = sources_and_chunks['sources']
-            node_details["chunkdetails"] = sources_and_chunks["chunkdetails"]
-            entities.update(entitydetails)
-
-        result["nodedetails"] = node_details
-        result["entities"] = entities
+        result = build_chat_result(docs, sources, entitydetails, communities, chat_mode_settings)
 
         content = get_clean_text(ai_response)
         total_tokens = get_total_tokens(ai_response, llm)
@@ -518,6 +524,24 @@ def process_chat_response(messages, history, question, model, graph, document_na
 _SUMMARY_LOCK = threading.Lock()
 
 
+def save_summary(history, summary_text):
+    """Replace the stored chat history with one summary message (shared by both chat engines)."""
+    summary_message_for_db = AIMessage(content=summary_text)
+    # One shared lock so concurrent summaries don't interleave clear()/add_message()
+    # (the previous `with threading.Lock():` created a new lock per call, so it never locked).
+    with _SUMMARY_LOCK:
+        try:
+            history.clear()
+            history.add_user_message("Our current conversation summary till now")
+            history.add_message(summary_message_for_db)
+        except Exception as e:
+            # There is no local history to fall back to: the stored history stays
+            # unsummarised until the next successful summary.
+            logging.warning(f"Could not save the chat summary to the database history: {e}")
+            return False
+    return True
+
+
 def summarize_and_log(history, stored_messages, llm, graph=None):
     logging.info("Starting summarization in a separate thread.")
     if not stored_messages:
@@ -548,20 +572,8 @@ def summarize_and_log(history, stored_messages, llm, graph=None):
         else:
             summary_text = str(raw_summary)
 
-        summary_message_for_db = AIMessage(content=summary_text)
-
-        # One shared lock so concurrent summaries don't interleave clear()/add_message()
-        # (the previous `with threading.Lock():` created a new lock per call, so it never locked).
-        with _SUMMARY_LOCK:
-            try:
-                history.clear()
-                history.add_user_message("Our current conversation summary till now")
-                history.add_message(summary_message_for_db)
-            except Exception as e:
-                # There is no local history to fall back to: the stored history stays
-                # unsummarised until the next successful summary.
-                logging.warning(f"Could not save the chat summary to the database history: {e}")
-                return False
+        if not save_summary(history, summary_text):
+            return False
 
         logging.info(f"Chat History summarized in {time.time() - start_time:.2f} seconds")
         return True
@@ -735,8 +747,17 @@ def QA_RAG(graph, model, question, document_names, mode, email=None, uri=None, e
     user_question = HumanMessage(content=question)
     messages.append(user_question)
 
+    # One switch for extraction and chat: EXTRACTION_ENGINE=graphrag uses neo4j-graphrag here too.
+    # (Diffbot is swapped for its chat model first, so it follows the setting as well.)
+    use_graphrag = extraction_engine(chat_model_for(model)) == GRAPHRAG
+    logging.info(f"Chat engine: {'graphrag' if use_graphrag else 'langchain'}")
+
     if mode == CHAT_GRAPH_MODE:
-        result = process_graph_response(model, graph, question, messages, history, session_id)
+        if use_graphrag:
+            from src import graphrag_chat
+            result = graphrag_chat.process_graph_response(model, graph, question, messages, history)
+        else:
+            result = process_graph_response(model, graph, question, messages, history, session_id)
     else:
         chat_mode_settings = get_chat_mode_settings(mode=mode)
         document_names= list(map(str.strip, json.loads(document_names)))
@@ -756,6 +777,10 @@ def QA_RAG(graph, model, question, document_names, mode, email=None, uri=None, e
                 },
                 "user": "chatbot"
             }
+        elif use_graphrag:
+            from src import graphrag_chat
+            result = graphrag_chat.process_chat_response(messages, history, question, model, graph, document_names,
+                                                         chat_mode_settings, embedding_provider, embedding_model)
         else:
             result = process_chat_response(messages,history, question, model, graph, document_names,chat_mode_settings, email, uri, embedding_provider, embedding_model, session_id)
 
