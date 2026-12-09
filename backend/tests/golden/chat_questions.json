@@ -1,0 +1,12 @@
+{
+  "description": "Golden chat questions over tests/golden/docs (acme_company.txt, river_city_report.pdf). expected: names that a correct answer must contain (case-insensitive).",
+  "documents": ["docs/acme_company.txt", "docs/river_city_report.pdf"],
+  "questions": [
+    {"id": "q1_founders", "question": "Who founded Acme Robotics?", "expected": ["Maria Chen", "David Okafor"]},
+    {"id": "q2_acquisition", "question": "Which company did Acme Robotics acquire, and in which city is it based?", "expected": ["Sensora", "Berlin"]},
+    {"id": "q3_flagship", "question": "What is Acme's flagship robot called and which operating system does it run on?", "expected": ["Atlas-3", "FleetOS"]},
+    {"id": "q4_board_chair", "question": "Who chairs the board of the River City Water Authority?", "expected": ["Helen Ortiz"]},
+    {"id": "q5_supplier", "question": "Which company supplies the membrane filtration for the Cedar Lake Plant?", "expected": ["Clearflow"]},
+    {"id": "q6_research", "question": "Who leads the leak detection research group at River City University?", "expected": ["Tomasz Nowak"]}
+  ]
+}

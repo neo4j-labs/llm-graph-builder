@@ -406,7 +406,7 @@ async def post_processing(credentials: Neo4jCredentials = Depends(get_neo4j_cred
             
         if "enable_communities" in tasks:
             api_name = 'create_communities'
-            await asyncio.to_thread(create_communities, credentials.uri, credentials.userName, credentials.password, credentials.database, credentials.email, embedding_provider, embedding_model)
+            await asyncio.to_thread(create_communities, credentials.uri, credentials.userName, credentials.password, credentials.database, email=credentials.email, embedding_provider=embedding_provider, embedding_model=embedding_model)
             logging.info('created communities') 
 
         graphDb_data_Access = graphDBdataAccess(graph)

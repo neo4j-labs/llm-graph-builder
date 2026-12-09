@@ -304,8 +304,9 @@ async def test_one_failing_chunk_does_not_fail_the_batch(fake_llm):
 
 async def test_all_chunks_failing_raises(fake_llm):
     fake_llm(lambda prompt: RuntimeError("401 invalid api key"))
-    with pytest.raises(LLMGraphBuilderException, match="failed for all 2"):
+    with pytest.raises(LLMGraphBuilderException, match="failed for all 2") as exc:
         await ex.extract_graph("m", _chunks("a", "b"))
+    assert "RuntimeError: 401 invalid api key" in str(exc.value)  # the real reason, not just "see logs"
 
 
 async def test_schema_and_instructions_reach_the_prompt(fake_llm):

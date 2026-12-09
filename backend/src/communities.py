@@ -207,10 +207,8 @@ def get_gds_driver(uri, username, password, database):
 
 def create_community_graph_projection(gds, project_name=COMMUNITY_PROJECTION_NAME, node_projection=NODE_PROJECTION):
     try:
-        existing_projects = gds.graph.list()
-        project_exists = existing_projects["graphName"].str.contains(project_name, regex=False).any()
-        
-        if project_exists:
+        # graphdatascience 2.x: graph.list() returns a list, not a DataFrame; exists() returns a bool.
+        if gds.graph.exists(project_name):
             logging.info(f"Projection '{project_name}' already exists. Dropping it.")
             gds.graph.drop(project_name)
         
@@ -228,13 +226,14 @@ def create_community_graph_projection(gds, project_name=COMMUNITY_PROJECTION_NAM
 def write_communities(gds, graph_project, project_name=COMMUNITY_PROJECTION_NAME):
     try:
         logging.info(f"Writing communities to the graph project '{project_name}'.")
+        # graphdatascience 2.x takes snake_case options (camelCase raises "unexpected keyword argument").
         gds.leiden.write(
             graph_project,
-            writeProperty=project_name,
-            includeIntermediateCommunities=True,
-            relationshipWeightProperty="weight",
-            maxLevels=MAX_COMMUNITY_LEVELS,
-            minCommunitySize=MIN_COMMUNITY_SIZE,
+            write_property=project_name,
+            include_intermediate_communities=True,
+            relationship_weight_property="weight",
+            max_levels=MAX_COMMUNITY_LEVELS,
+            min_community_size=MIN_COMMUNITY_SIZE,
         )
         logging.info("Communities written successfully.")
         return True

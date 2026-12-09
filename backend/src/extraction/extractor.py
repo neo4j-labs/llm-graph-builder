@@ -243,6 +243,8 @@ async def extract_graph(
     sem = asyncio.Semaphore(_max_concurrency())
     result = ExtractionResult(chunk_graphs=[])
 
+    failure_reasons: list[str] = []
+
     async def run_one(index: int, text: str, chunk_ids: list[str]):
         async with sem:
             chunk = TextChunk(text=text, index=index, uid=chunk_ids[0])
@@ -251,6 +253,7 @@ async def extract_graph(
             except Exception as exc:  # noqa: BLE001 - one bad chunk must not fail the file
                 logging.warning("graphrag extraction failed for chunk %s: %s: %s",
                                 chunk_ids[0], type(exc).__name__, str(exc)[:300])
+                failure_reasons.append(f"{type(exc).__name__}: {str(exc)[:200]}")
                 return None, chunk_ids
             if pruner is not None:
                 pruned = await pruner.run(graph=graph, schema=effective_schema)
@@ -268,8 +271,10 @@ async def extract_graph(
     result.token_usage = llm.total_tokens
 
     if groups and len(result.failed_chunks) == len(groups):
+        # Reason first: score.py keeps only the first 100 characters in the file status shown in the UI.
+        reason = failure_reasons[0] if failure_reasons else "unknown error"
         raise LLMGraphBuilderException(
-            f"Entity extraction failed for all {len(groups)} chunk group(s) with model {cfg.model_name}; see logs")
+            f"{reason} (entity extraction failed for all {len(groups)} chunk group(s) with model {cfg.model_name})")
     if result.failed_chunks:
         logging.warning("graphrag extraction: %d of %d chunk group(s) failed", len(result.failed_chunks), len(groups))
     if pruner is not None:
