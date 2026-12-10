@@ -24,8 +24,6 @@ local_model/
 # Tests and dev scripts
 tests/
 scripts/
-Performance_test.py
-locustperf.py
 requirements-dev.txt
 pytest.ini
 ruff.toml

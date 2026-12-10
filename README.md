@@ -36,6 +36,7 @@ This application allows you to upload files from various sources (local machine,
    pip install -r requirements.txt
    uvicorn score:app --reload
    ```
+   > Without Docker you also need some system packages (Tesseract, LibreOffice, Poppler) to process images and Office files. See [backend/README.md](backend/README.md#getting-started), step 4.
 
 
 ## Key Features
@@ -176,6 +177,7 @@ For development, you can run the backend and frontend independently.
   pip install -r requirements.txt
   uvicorn score:app --reload
    ```
+   > Without Docker you also need some system packages (Tesseract, LibreOffice, Poppler) to process images and Office files. See [backend/README.md](backend/README.md#getting-started), step 4.
 
 ---
 

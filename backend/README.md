@@ -30,6 +30,27 @@ Follow these steps to set up and run the project locally:
 
 > pip install -r requirements.txt
 
+4. Install system packages (only needed without Docker; the Dockerfile installs them):
+
+`requirements.txt` covers Python packages only. Some file types also need these programs:
+
+| Program | Needed for |
+|---|---|
+| Tesseract OCR | Text in images (PNG, JPG) and scanned PDFs |
+| LibreOffice | Word, PowerPoint and other Office files |
+| Poppler | Some PDF processing |
+| libmagic, libGL, glib, libgomp | File type detection and image handling |
+
+Debian / Ubuntu:
+
+> sudo apt-get install -y --no-install-recommends libmagic1 libgl1 libglib2.0-0 libglx-mesa0 libgomp1 libreoffice cmake poppler-utils tesseract-ocr
+
+macOS (Homebrew):
+
+> brew install libmagic tesseract poppler cmake && brew install --cask libreoffice
+
+Plain text and normal PDF files work without them.
+
 ## Run backend project using unicorn
 Run the server:
 > uvicorn score:app --reload
