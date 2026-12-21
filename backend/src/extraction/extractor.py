@@ -10,6 +10,7 @@ property (or the label's single-property KEY), normalised like the langchain eng
 (whitespace-collapsed, title-cased), so entities MERGE across chunks and engines.
 """
 import asyncio
+import json
 import logging
 import os
 import re
@@ -39,6 +40,26 @@ Rules for this knowledge graph:
 {base_instructions}
 """
 
+# "Required" in a schema is guidance, not validation: look hard for the value, never make one up.
+_REQUIRED_RULE = """- Important properties (marked required in the schema): {required}. Always look for these in the
+  text and fill them whenever the text states them. Never invent or guess a value; if the text does
+  not give it, leave the property out.
+"""
+
+
+def required_hints(schema: Optional[GraphSchema]) -> list[str]:
+    """"Label.property" for every single-property EXISTENCE / KEY constraint (name is a rule anyway)."""
+    if schema is None:
+        return []
+    hints = []
+    for c in schema.constraints:
+        owner = c.node_type or c.relationship_type
+        if c.type in ("EXISTENCE", "KEY") and owner and len(c.property_names) == 1 and c.property_names[0] != NAME:
+            hint = f"{owner}.{c.property_names[0]}"
+            if hint not in hints:
+                hints.append(hint)
+    return hints
+
 
 class AppERExtractionTemplate(ERExtractionTemplate):
     """ERExtractionTemplate plus our rules and the user's additional instructions.
@@ -53,9 +74,11 @@ class AppERExtractionTemplate(ERExtractionTemplate):
         "{instructions}\n\nExamples:\n{examples}",
     )
 
-    def __init__(self, instructions: str = "", **kwargs: Any) -> None:
+    def __init__(self, instructions: str = "", required: Optional[list[str]] = None, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self.rules = _EXTRA_RULES.format(base_instructions=ADDITIONAL_INSTRUCTIONS)
+        if required:
+            self.rules += _REQUIRED_RULE.format(required=", ".join(required))
         self.instructions = instructions or "None"
 
     def format(self, schema: dict[str, Any], examples: str, text: str = "") -> str:  # type: ignore[override]
@@ -147,6 +170,22 @@ def normalise_rel_type(rel_type: str) -> str:
     return re.sub(r"[ \-]+", "_", text).upper()
 
 
+_PRIMITIVES = (str, int, float, bool)
+
+
+def storable(value: Any) -> Any:
+    """A value Neo4j can store as a property: primitives and lists of one primitive type stay as they
+    are; maps, nested or mixed lists become JSON text (typed schemas make such LLM output more likely)."""
+    if isinstance(value, _PRIMITIVES):
+        return value
+    if isinstance(value, (list, tuple)):
+        items = [v for v in value if v is not None]
+        if all(isinstance(v, str) for v in items) or all(isinstance(v, bool) for v in items) \
+                or all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in items):
+            return items
+    return json.dumps(value, ensure_ascii=False, default=str)
+
+
 def to_chunk_graph(graph: Neo4jGraph, chunk_ids: list[str], schema: Optional[GraphSchema]) -> ChunkGraph:
     """LLM output (local node refs) -> entities keyed by name, relationships rewritten to keys."""
     result = ChunkGraph(chunk_ids=chunk_ids)
@@ -165,7 +204,7 @@ def to_chunk_graph(graph: Neo4jGraph, chunk_ids: list[str], schema: Optional[Gra
         if not key:
             continue  # no usable identity: drop the node (and its relationships below)
         props.pop(NAME, None)  # stored as `id`
-        props = {k: v for k, v in props.items() if v is not None and v != "" and v != []}
+        props = {k: storable(v) for k, v in props.items() if v is not None and v != "" and v != []}
         ref_to_key[node.id] = key
         existing = seen.get((key, label))
         if existing:
@@ -183,7 +222,7 @@ def to_chunk_graph(graph: Neo4jGraph, chunk_ids: list[str], schema: Optional[Gra
         if (source, rel_type, target) in rel_seen:
             continue
         rel_seen.add((source, rel_type, target))
-        props = {k: v for k, v in (rel.properties or {}).items() if v is not None and v != ""}
+        props = {k: storable(v) for k, v in (rel.properties or {}).items() if v is not None and v != "" and v != []}
         result.relations.append(Relation(source=source, target=target, type=rel_type, properties=props))
     return result
 
@@ -211,6 +250,28 @@ def _strict_schema() -> bool:
     return (os.getenv("STRICT_SCHEMA") or "false").strip().lower() in ("1", "true", "yes")
 
 
+def pruning_schema(schema: Optional[GraphSchema], strict: bool) -> Optional[GraphSchema]:
+    """The schema GraphPruning enforces after each chunk, or None when there is nothing to enforce.
+
+    Always: the schema's own closed-world settings. With additional_node_types / _relationship_types /
+    _patterns False, entities, relationships and patterns outside the schema are dropped (a retail
+    schema on a text about a dog extracts nothing). STRICT_SCHEMA additionally drops entities missing
+    a required property and properties not in the schema; without it those are kept.
+    """
+    if schema is None:
+        return None
+    if strict:
+        return schema
+    if schema.additional_node_types and schema.additional_relationship_types and schema.additional_patterns:
+        return None
+    data = schema.model_dump()
+    data["constraints"] = []  # required (EXISTENCE / KEY) properties are not enforced
+    for key in ("node_types", "relationship_types"):
+        for item in data.get(key) or ():
+            item["additional_properties"] = True
+    return GraphSchema.model_validate(data)
+
+
 async def extract_graph(
     model: str,
     chunkId_chunkDoc_list: list[dict],
@@ -232,13 +293,15 @@ async def extract_graph(
     llm = _UsageRecordingLLM(cfg.llm)
     extractor = LLMEntityRelationExtractor(
         llm=llm,  # type: ignore[arg-type]
-        prompt_template=AppERExtractionTemplate(instructions=instructions),
+        prompt_template=AppERExtractionTemplate(instructions=instructions, required=required_hints(schema)),
         create_lexical_graph=False,
         on_error=OnError.RAISE,  # caught per chunk below, so failures are counted
         use_structured_output=cfg.structured_output,
     )
     effective_schema = schema or GraphSchema(node_types=())
-    pruner = GraphPruning() if (schema is not None and _strict_schema()) else None
+    strict = _strict_schema()
+    prune_with = pruning_schema(schema, strict)
+    pruner = GraphPruning() if prune_with is not None else None
     groups = _combined_chunks(chunkId_chunkDoc_list, chunks_to_combine)
     sem = asyncio.Semaphore(_max_concurrency())
     result = ExtractionResult(chunk_graphs=[])
@@ -256,7 +319,7 @@ async def extract_graph(
                 failure_reasons.append(f"{type(exc).__name__}: {str(exc)[:200]}")
                 return None, chunk_ids
             if pruner is not None:
-                pruned = await pruner.run(graph=graph, schema=effective_schema)
+                pruned = await pruner.run(graph=graph, schema=prune_with)
                 result.pruned_nodes += pruned.pruning_stats.number_of_pruned_nodes
                 result.pruned_relationships += pruned.pruning_stats.number_of_pruned_relationships
                 graph = pruned.graph
@@ -278,6 +341,7 @@ async def extract_graph(
     if result.failed_chunks:
         logging.warning("graphrag extraction: %d of %d chunk group(s) failed", len(result.failed_chunks), len(groups))
     if pruner is not None:
-        logging.info("STRICT_SCHEMA pruning removed %d nodes and %d relationships",
+        logging.info("Schema pruning (%s) removed %d nodes and %d relationships outside the schema",
+                     "strict: also missing required properties" if strict else "types and patterns only",
                      result.pruned_nodes, result.pruned_relationships)
     return result

@@ -7,8 +7,8 @@ import { useCredentials } from '../../../../context/UserCredentials';
 export default function PostProcessingCheckList() {
   const { breakpoints } = tokens;
   const tablet = useMediaQuery(`(min-width:${breakpoints.xs}) and (max-width: ${breakpoints.lg})`);
-  const { postProcessingTasks, setPostProcessingTasks, selectedNodes, selectedRels } = useFileContext();
-  const { isGdsActive } = useCredentials();
+  const { postProcessingTasks, setPostProcessingTasks, activeTypedSchema } = useFileContext();
+  const { isGdsActive, extractionEngine } = useCredentials();
   return (
     <Flex gap={tablet ? '6' : '8'}>
       <div>
@@ -22,7 +22,7 @@ export default function PostProcessingCheckList() {
             {POST_PROCESSING_JOBS.map((job, idx) => {
               const isGraphCleanupDisabled =
                 job.title === 'graph_schema_consolidation'
-                  ? !(selectedNodes.length === 0 && selectedRels.length === 0)
+                  ? Boolean(activeTypedSchema) && extractionEngine !== 'langchain'
                   : false;
               const isDisabled =
                 job.title === 'enable_communities'

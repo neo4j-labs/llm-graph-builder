@@ -17,6 +17,8 @@ class SourceScanExtractParams(BaseModel):
     file_name: Optional[str] = Field(None, description="File name")
     allowedNodes: Optional[str] = Field(None, description="Allowed nodes")
     allowedRelationship: Optional[str] = Field(None, description="Allowed relationships")
+    schema_name: Optional[str] = Field(None, description="Saved typed schema to extract with (overrides allowedNodes/allowedRelationship)")
+    schema_version: Optional[int] = Field(None, description="Version of the saved schema; latest when empty")
     token_chunk_size: Optional[int] = Field(None, description="Token chunk size")
     chunk_overlap: Optional[int] = Field(None, description="Chunk overlap")
     chunks_to_combine: Optional[int] = Field(None, description="Chunks to combine")
@@ -41,6 +43,8 @@ def get_source_scan_extract_params(
     file_name: Optional[str] = Form(None),
     allowedNodes: Optional[str] = Form(None),
     allowedRelationship: Optional[str] = Form(None),
+    schema_name: Optional[str] = Form(None),
+    schema_version: Optional[int] = Form(None),
     token_chunk_size: Optional[int] = Form(None),
     chunk_overlap: Optional[int] = Form(None),
     chunks_to_combine: Optional[int] = Form(None),
@@ -65,6 +69,8 @@ def get_source_scan_extract_params(
         file_name=file_name,
         allowedNodes=allowedNodes,
         allowedRelationship=allowedRelationship,
+        schema_name=schema_name,
+        schema_version=schema_version,
         token_chunk_size=token_chunk_size,
         chunk_overlap=chunk_overlap,
         chunks_to_combine=chunks_to_combine,

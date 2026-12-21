@@ -1,0 +1,1969 @@
+[
+  {
+    "id": "movies",
+    "name": "Movies & entertainment",
+    "description": "Films, people who make them, studios and awards",
+    "schema": {
+      "node_types": [
+        {
+          "label": "Movie",
+          "description": "A film or series",
+          "properties": [
+            {
+              "name": "title",
+              "type": "STRING"
+            },
+            {
+              "name": "release_year",
+              "type": "INTEGER"
+            },
+            {
+              "name": "runtime_minutes",
+              "type": "INTEGER"
+            },
+            {
+              "name": "rating",
+              "type": "FLOAT"
+            }
+          ]
+        },
+        {
+          "label": "Person",
+          "description": "An actor, director, writer or producer",
+          "properties": [
+            {
+              "name": "birth_date",
+              "type": "DATE"
+            },
+            {
+              "name": "nationality",
+              "type": "STRING"
+            }
+          ]
+        },
+        {
+          "label": "Genre",
+          "description": "A category such as drama or comedy"
+        },
+        {
+          "label": "Studio",
+          "description": "A production or distribution company",
+          "properties": [
+            {
+              "name": "country",
+              "type": "STRING"
+            }
+          ]
+        },
+        {
+          "label": "Award",
+          "description": "A prize such as an Oscar",
+          "properties": [
+            {
+              "name": "year",
+              "type": "INTEGER"
+            },
+            {
+              "name": "category",
+              "type": "STRING"
+            }
+          ]
+        }
+      ],
+      "relationship_types": [
+        {
+          "label": "ACTED_IN"
+        },
+        {
+          "label": "DIRECTED"
+        },
+        {
+          "label": "WROTE"
+        },
+        {
+          "label": "IN_GENRE"
+        },
+        {
+          "label": "PRODUCED"
+        },
+        {
+          "label": "WON"
+        }
+      ],
+      "patterns": [
+        {
+          "source": "Person",
+          "relationship": "ACTED_IN",
+          "target": "Movie"
+        },
+        {
+          "source": "Person",
+          "relationship": "DIRECTED",
+          "target": "Movie"
+        },
+        {
+          "source": "Person",
+          "relationship": "WROTE",
+          "target": "Movie"
+        },
+        {
+          "source": "Movie",
+          "relationship": "IN_GENRE",
+          "target": "Genre"
+        },
+        {
+          "source": "Studio",
+          "relationship": "PRODUCED",
+          "target": "Movie"
+        },
+        {
+          "source": "Movie",
+          "relationship": "WON",
+          "target": "Award"
+        },
+        {
+          "source": "Person",
+          "relationship": "WON",
+          "target": "Award"
+        }
+      ],
+      "constraints": [
+        {
+          "type": "EXISTENCE",
+          "node_type": "Movie",
+          "property_names": ["title"]
+        }
+      ],
+      "additional_node_types": false,
+      "additional_relationship_types": false,
+      "additional_patterns": false
+    }
+  },
+  {
+    "id": "retail",
+    "name": "Retail & e-commerce",
+    "description": "Customers, orders, products, brands and stores",
+    "schema": {
+      "node_types": [
+        {
+          "label": "Customer",
+          "description": "A person or business that buys",
+          "properties": [
+            {
+              "name": "email",
+              "type": "STRING"
+            },
+            {
+              "name": "city",
+              "type": "STRING"
+            },
+            {
+              "name": "loyalty_tier",
+              "type": "STRING"
+            }
+          ]
+        },
+        {
+          "label": "Order",
+          "description": "A purchase made by a customer",
+          "properties": [
+            {
+              "name": "order_number",
+              "type": "STRING"
+            },
+            {
+              "name": "order_date",
+              "type": "DATE"
+            },
+            {
+              "name": "total_amount",
+              "type": "FLOAT"
+            },
+            {
+              "name": "status",
+              "type": "STRING"
+            }
+          ]
+        },
+        {
+          "label": "Product",
+          "description": "An item for sale",
+          "properties": [
+            {
+              "name": "sku",
+              "type": "STRING"
+            },
+            {
+              "name": "price",
+              "type": "FLOAT"
+            },
+            {
+              "name": "in_stock",
+              "type": "BOOLEAN"
+            }
+          ]
+        },
+        {
+          "label": "Category",
+          "description": "A product category"
+        },
+        {
+          "label": "Brand",
+          "description": "A product brand or manufacturer"
+        },
+        {
+          "label": "Store",
+          "description": "A physical or online store",
+          "properties": [
+            {
+              "name": "city",
+              "type": "STRING"
+            }
+          ]
+        },
+        {
+          "label": "Review",
+          "description": "A customer review",
+          "properties": [
+            {
+              "name": "rating",
+              "type": "INTEGER"
+            },
+            {
+              "name": "review_date",
+              "type": "DATE"
+            }
+          ]
+        }
+      ],
+      "relationship_types": [
+        {
+          "label": "PLACED"
+        },
+        {
+          "label": "CONTAINS"
+        },
+        {
+          "label": "IN_CATEGORY"
+        },
+        {
+          "label": "MAKES"
+        },
+        {
+          "label": "FULFILLED_BY"
+        },
+        {
+          "label": "WROTE"
+        },
+        {
+          "label": "ABOUT"
+        }
+      ],
+      "patterns": [
+        {
+          "source": "Customer",
+          "relationship": "PLACED",
+          "target": "Order"
+        },
+        {
+          "source": "Order",
+          "relationship": "CONTAINS",
+          "target": "Product"
+        },
+        {
+          "source": "Product",
+          "relationship": "IN_CATEGORY",
+          "target": "Category"
+        },
+        {
+          "source": "Brand",
+          "relationship": "MAKES",
+          "target": "Product"
+        },
+        {
+          "source": "Order",
+          "relationship": "FULFILLED_BY",
+          "target": "Store"
+        },
+        {
+          "source": "Customer",
+          "relationship": "WROTE",
+          "target": "Review"
+        },
+        {
+          "source": "Review",
+          "relationship": "ABOUT",
+          "target": "Product"
+        }
+      ],
+      "constraints": [
+        {
+          "type": "EXISTENCE",
+          "node_type": "Order",
+          "property_names": ["order_number"]
+        },
+        {
+          "type": "EXISTENCE",
+          "node_type": "Product",
+          "property_names": ["sku"]
+        }
+      ],
+      "additional_node_types": false,
+      "additional_relationship_types": false,
+      "additional_patterns": false
+    }
+  },
+  {
+    "id": "healthcare",
+    "name": "Healthcare",
+    "description": "Patients, conditions, treatments, clinicians and facilities",
+    "schema": {
+      "node_types": [
+        {
+          "label": "Patient",
+          "description": "A person receiving care",
+          "properties": [
+            {
+              "name": "date_of_birth",
+              "type": "DATE"
+            },
+            {
+              "name": "sex",
+              "type": "STRING"
+            }
+          ]
+        },
+        {
+          "label": "Condition",
+          "description": "A disease, disorder or diagnosis",
+          "properties": [
+            {
+              "name": "icd10_code",
+              "type": "STRING"
+            },
+            {
+              "name": "is_chronic",
+              "type": "BOOLEAN"
+            }
+          ]
+        },
+        {
+          "label": "Medication",
+          "description": "A drug prescribed or administered",
+          "properties": [
+            {
+              "name": "dosage_mg",
+              "type": "FLOAT"
+            },
+            {
+              "name": "route",
+              "type": "STRING"
+            }
+          ]
+        },
+        {
+          "label": "Procedure",
+          "description": "A surgical or diagnostic intervention",
+          "properties": [
+            {
+              "name": "performed_on",
+              "type": "DATE"
+            }
+          ]
+        },
+        {
+          "label": "Symptom",
+          "description": "A sign reported by or observed in a patient"
+        },
+        {
+          "label": "Clinician",
+          "description": "A doctor, nurse or other care provider",
+          "properties": [
+            {
+              "name": "specialty",
+              "type": "STRING"
+            }
+          ]
+        },
+        {
+          "label": "Hospital",
+          "description": "A hospital, clinic or care facility",
+          "properties": [
+            {
+              "name": "city",
+              "type": "STRING"
+            }
+          ]
+        }
+      ],
+      "relationship_types": [
+        {
+          "label": "DIAGNOSED_WITH"
+        },
+        {
+          "label": "HAS_SYMPTOM"
+        },
+        {
+          "label": "TAKES"
+        },
+        {
+          "label": "TREATS"
+        },
+        {
+          "label": "UNDERWENT"
+        },
+        {
+          "label": "TREATED"
+        },
+        {
+          "label": "PRESCRIBED"
+        },
+        {
+          "label": "WORKS_AT"
+        },
+        {
+          "label": "ADMITTED_TO"
+        }
+      ],
+      "patterns": [
+        {
+          "source": "Patient",
+          "relationship": "DIAGNOSED_WITH",
+          "target": "Condition"
+        },
+        {
+          "source": "Patient",
+          "relationship": "HAS_SYMPTOM",
+          "target": "Symptom"
+        },
+        {
+          "source": "Patient",
+          "relationship": "TAKES",
+          "target": "Medication"
+        },
+        {
+          "source": "Medication",
+          "relationship": "TREATS",
+          "target": "Condition"
+        },
+        {
+          "source": "Patient",
+          "relationship": "UNDERWENT",
+          "target": "Procedure"
+        },
+        {
+          "source": "Clinician",
+          "relationship": "TREATED",
+          "target": "Patient"
+        },
+        {
+          "source": "Clinician",
+          "relationship": "PRESCRIBED",
+          "target": "Medication"
+        },
+        {
+          "source": "Clinician",
+          "relationship": "WORKS_AT",
+          "target": "Hospital"
+        },
+        {
+          "source": "Patient",
+          "relationship": "ADMITTED_TO",
+          "target": "Hospital"
+        }
+      ],
+      "constraints": [],
+      "additional_node_types": false,
+      "additional_relationship_types": false,
+      "additional_patterns": false
+    }
+  },
+  {
+    "id": "finance",
+    "name": "Finance & lending",
+    "description": "Companies, banks, loans, securities and the people behind them",
+    "schema": {
+      "node_types": [
+        {
+          "label": "Company",
+          "description": "A business that borrows, issues securities or is acquired",
+          "properties": [
+            {
+              "name": "ticker",
+              "type": "STRING"
+            },
+            {
+              "name": "country",
+              "type": "STRING"
+            },
+            {
+              "name": "industry",
+              "type": "STRING"
+            }
+          ]
+        },
+        {
+          "label": "Bank",
+          "description": "A lender or financial institution",
+          "properties": [
+            {
+              "name": "country",
+              "type": "STRING"
+            }
+          ]
+        },
+        {
+          "label": "Person",
+          "description": "An executive, director, investor or guarantor",
+          "properties": [
+            {
+              "name": "job_title",
+              "type": "STRING"
+            }
+          ]
+        },
+        {
+          "label": "Loan",
+          "description": "A loan or credit facility",
+          "properties": [
+            {
+              "name": "principal_amount",
+              "type": "FLOAT"
+            },
+            {
+              "name": "currency",
+              "type": "STRING"
+            },
+            {
+              "name": "interest_rate",
+              "type": "FLOAT"
+            },
+            {
+              "name": "maturity_date",
+              "type": "DATE"
+            }
+          ]
+        },
+        {
+          "label": "Security",
+          "description": "A bond, share or other instrument",
+          "properties": [
+            {
+              "name": "isin",
+              "type": "STRING"
+            },
+            {
+              "name": "currency",
+              "type": "STRING"
+            },
+            {
+              "name": "maturity_date",
+              "type": "DATE"
+            }
+          ]
+        },
+        {
+          "label": "Regulator",
+          "description": "An authority that supervises institutions",
+          "properties": [
+            {
+              "name": "country",
+              "type": "STRING"
+            }
+          ]
+        }
+      ],
+      "relationship_types": [
+        {
+          "label": "LENT_TO"
+        },
+        {
+          "label": "BORROWED"
+        },
+        {
+          "label": "PROVIDED"
+        },
+        {
+          "label": "GUARANTEED"
+        },
+        {
+          "label": "ISSUED"
+        },
+        {
+          "label": "ACQUIRED"
+        },
+        {
+          "label": "EXECUTIVE_OF"
+        },
+        {
+          "label": "INVESTED_IN"
+        },
+        {
+          "label": "REGULATED_BY"
+        }
+      ],
+      "patterns": [
+        {
+          "source": "Bank",
+          "relationship": "LENT_TO",
+          "target": "Company"
+        },
+        {
+          "source": "Company",
+          "relationship": "BORROWED",
+          "target": "Loan"
+        },
+        {
+          "source": "Bank",
+          "relationship": "PROVIDED",
+          "target": "Loan"
+        },
+        {
+          "source": "Person",
+          "relationship": "GUARANTEED",
+          "target": "Loan"
+        },
+        {
+          "source": "Company",
+          "relationship": "ISSUED",
+          "target": "Security"
+        },
+        {
+          "source": "Company",
+          "relationship": "ACQUIRED",
+          "target": "Company"
+        },
+        {
+          "source": "Person",
+          "relationship": "EXECUTIVE_OF",
+          "target": "Company"
+        },
+        {
+          "source": "Person",
+          "relationship": "INVESTED_IN",
+          "target": "Company"
+        },
+        {
+          "source": "Bank",
+          "relationship": "REGULATED_BY",
+          "target": "Regulator"
+        },
+        {
+          "source": "Company",
+          "relationship": "REGULATED_BY",
+          "target": "Regulator"
+        }
+      ],
+      "constraints": [
+        {
+          "type": "EXISTENCE",
+          "node_type": "Loan",
+          "property_names": ["principal_amount"]
+        }
+      ],
+      "additional_node_types": false,
+      "additional_relationship_types": false,
+      "additional_patterns": false
+    }
+  },
+  {
+    "id": "crime",
+    "name": "Crime & investigations",
+    "description": "People, crimes, locations, evidence and officers",
+    "schema": {
+      "node_types": [
+        {
+          "label": "Person",
+          "description": "A suspect, victim, witness or associate",
+          "properties": [
+            {
+              "name": "date_of_birth",
+              "type": "DATE"
+            }
+          ]
+        },
+        {
+          "label": "Crime",
+          "description": "An offence under investigation",
+          "properties": [
+            {
+              "name": "crime_type",
+              "type": "STRING"
+            },
+            {
+              "name": "occurred_on",
+              "type": "DATE"
+            },
+            {
+              "name": "status",
+              "type": "STRING"
+            }
+          ]
+        },
+        {
+          "label": "Location",
+          "description": "An address or place",
+          "properties": [
+            {
+              "name": "address",
+              "type": "STRING"
+            },
+            {
+              "name": "city",
+              "type": "STRING"
+            }
+          ]
+        },
+        {
+          "label": "Officer",
+          "description": "A police officer or investigator",
+          "properties": [
+            {
+              "name": "rank",
+              "type": "STRING"
+            },
+            {
+              "name": "badge_number",
+              "type": "STRING"
+            }
+          ]
+        },
+        {
+          "label": "Vehicle",
+          "description": "A vehicle linked to a case",
+          "properties": [
+            {
+              "name": "make",
+              "type": "STRING"
+            },
+            {
+              "name": "model",
+              "type": "STRING"
+            },
+            {
+              "name": "plate_number",
+              "type": "STRING"
+            }
+          ]
+        },
+        {
+          "label": "Phone",
+          "description": "A phone number",
+          "properties": [
+            {
+              "name": "number",
+              "type": "STRING"
+            }
+          ]
+        },
+        {
+          "label": "Evidence",
+          "description": "A physical or digital piece of evidence",
+          "properties": [
+            {
+              "name": "evidence_type",
+              "type": "STRING"
+            }
+          ]
+        }
+      ],
+      "relationship_types": [
+        {
+          "label": "INVOLVED_IN"
+        },
+        {
+          "label": "WITNESSED"
+        },
+        {
+          "label": "OCCURRED_AT"
+        },
+        {
+          "label": "INVESTIGATES"
+        },
+        {
+          "label": "KNOWS"
+        },
+        {
+          "label": "LIVES_AT"
+        },
+        {
+          "label": "OWNS"
+        },
+        {
+          "label": "USES"
+        },
+        {
+          "label": "CALLED"
+        },
+        {
+          "label": "LINKED_TO"
+        }
+      ],
+      "patterns": [
+        {
+          "source": "Person",
+          "relationship": "INVOLVED_IN",
+          "target": "Crime"
+        },
+        {
+          "source": "Person",
+          "relationship": "WITNESSED",
+          "target": "Crime"
+        },
+        {
+          "source": "Crime",
+          "relationship": "OCCURRED_AT",
+          "target": "Location"
+        },
+        {
+          "source": "Officer",
+          "relationship": "INVESTIGATES",
+          "target": "Crime"
+        },
+        {
+          "source": "Person",
+          "relationship": "KNOWS",
+          "target": "Person"
+        },
+        {
+          "source": "Person",
+          "relationship": "LIVES_AT",
+          "target": "Location"
+        },
+        {
+          "source": "Person",
+          "relationship": "OWNS",
+          "target": "Vehicle"
+        },
+        {
+          "source": "Vehicle",
+          "relationship": "INVOLVED_IN",
+          "target": "Crime"
+        },
+        {
+          "source": "Person",
+          "relationship": "USES",
+          "target": "Phone"
+        },
+        {
+          "source": "Phone",
+          "relationship": "CALLED",
+          "target": "Phone"
+        },
+        {
+          "source": "Evidence",
+          "relationship": "LINKED_TO",
+          "target": "Crime"
+        }
+      ],
+      "constraints": [
+        {
+          "type": "EXISTENCE",
+          "node_type": "Crime",
+          "property_names": ["crime_type"]
+        }
+      ],
+      "additional_node_types": false,
+      "additional_relationship_types": false,
+      "additional_patterns": false
+    }
+  },
+  {
+    "id": "social",
+    "name": "Social media",
+    "description": "Accounts, posts, topics and how people interact",
+    "schema": {
+      "node_types": [
+        {
+          "label": "Account",
+          "description": "A social media profile of a person or organization",
+          "properties": [
+            {
+              "name": "handle",
+              "type": "STRING"
+            },
+            {
+              "name": "follower_count",
+              "type": "INTEGER"
+            },
+            {
+              "name": "verified",
+              "type": "BOOLEAN"
+            }
+          ]
+        },
+        {
+          "label": "Post",
+          "description": "A post, tweet or video",
+          "properties": [
+            {
+              "name": "posted_on",
+              "type": "DATE"
+            },
+            {
+              "name": "like_count",
+              "type": "INTEGER"
+            }
+          ]
+        },
+        {
+          "label": "Comment",
+          "description": "A reply to a post",
+          "properties": [
+            {
+              "name": "posted_on",
+              "type": "DATE"
+            }
+          ]
+        },
+        {
+          "label": "Hashtag",
+          "description": "A hashtag"
+        },
+        {
+          "label": "Topic",
+          "description": "A subject people talk about"
+        },
+        {
+          "label": "Organization",
+          "description": "A company, brand or group"
+        }
+      ],
+      "relationship_types": [
+        {
+          "label": "POSTED"
+        },
+        {
+          "label": "WROTE"
+        },
+        {
+          "label": "REPLIES_TO"
+        },
+        {
+          "label": "FOLLOWS"
+        },
+        {
+          "label": "TAGGED"
+        },
+        {
+          "label": "MENTIONS"
+        },
+        {
+          "label": "ABOUT"
+        },
+        {
+          "label": "REPRESENTS"
+        },
+        {
+          "label": "SHARES"
+        }
+      ],
+      "patterns": [
+        {
+          "source": "Account",
+          "relationship": "POSTED",
+          "target": "Post"
+        },
+        {
+          "source": "Account",
+          "relationship": "WROTE",
+          "target": "Comment"
+        },
+        {
+          "source": "Comment",
+          "relationship": "REPLIES_TO",
+          "target": "Post"
+        },
+        {
+          "source": "Account",
+          "relationship": "FOLLOWS",
+          "target": "Account"
+        },
+        {
+          "source": "Post",
+          "relationship": "TAGGED",
+          "target": "Hashtag"
+        },
+        {
+          "source": "Post",
+          "relationship": "MENTIONS",
+          "target": "Account"
+        },
+        {
+          "source": "Post",
+          "relationship": "ABOUT",
+          "target": "Topic"
+        },
+        {
+          "source": "Account",
+          "relationship": "REPRESENTS",
+          "target": "Organization"
+        },
+        {
+          "source": "Post",
+          "relationship": "SHARES",
+          "target": "Post"
+        }
+      ],
+      "constraints": [
+        {
+          "type": "EXISTENCE",
+          "node_type": "Account",
+          "property_names": ["handle"]
+        }
+      ],
+      "additional_node_types": false,
+      "additional_relationship_types": false,
+      "additional_patterns": false
+    }
+  },
+  {
+    "id": "travel",
+    "name": "Travel & flights",
+    "description": "Airlines, flights, airports, passengers and bookings",
+    "schema": {
+      "node_types": [
+        {
+          "label": "Airline",
+          "description": "An airline",
+          "properties": [
+            {
+              "name": "iata_code",
+              "type": "STRING"
+            }
+          ]
+        },
+        {
+          "label": "Flight",
+          "description": "A scheduled flight",
+          "properties": [
+            {
+              "name": "flight_number",
+              "type": "STRING"
+            },
+            {
+              "name": "departure_date",
+              "type": "DATE"
+            },
+            {
+              "name": "duration_minutes",
+              "type": "INTEGER"
+            }
+          ]
+        },
+        {
+          "label": "Airport",
+          "description": "An airport",
+          "properties": [
+            {
+              "name": "iata_code",
+              "type": "STRING"
+            }
+          ]
+        },
+        {
+          "label": "City",
+          "description": "A city",
+          "properties": [
+            {
+              "name": "country",
+              "type": "STRING"
+            }
+          ]
+        },
+        {
+          "label": "Passenger",
+          "description": "A person who travels",
+          "properties": [
+            {
+              "name": "nationality",
+              "type": "STRING"
+            }
+          ]
+        },
+        {
+          "label": "Booking",
+          "description": "A reservation",
+          "properties": [
+            {
+              "name": "booking_reference",
+              "type": "STRING"
+            },
+            {
+              "name": "fare",
+              "type": "FLOAT"
+            },
+            {
+              "name": "cabin_class",
+              "type": "STRING"
+            }
+          ]
+        },
+        {
+          "label": "Hotel",
+          "description": "A hotel",
+          "properties": [
+            {
+              "name": "star_rating",
+              "type": "INTEGER"
+            }
+          ]
+        }
+      ],
+      "relationship_types": [
+        {
+          "label": "OPERATES"
+        },
+        {
+          "label": "DEPARTS_FROM"
+        },
+        {
+          "label": "ARRIVES_AT"
+        },
+        {
+          "label": "LOCATED_IN"
+        },
+        {
+          "label": "MADE"
+        },
+        {
+          "label": "FOR"
+        },
+        {
+          "label": "AT"
+        }
+      ],
+      "patterns": [
+        {
+          "source": "Airline",
+          "relationship": "OPERATES",
+          "target": "Flight"
+        },
+        {
+          "source": "Flight",
+          "relationship": "DEPARTS_FROM",
+          "target": "Airport"
+        },
+        {
+          "source": "Flight",
+          "relationship": "ARRIVES_AT",
+          "target": "Airport"
+        },
+        {
+          "source": "Airport",
+          "relationship": "LOCATED_IN",
+          "target": "City"
+        },
+        {
+          "source": "Passenger",
+          "relationship": "MADE",
+          "target": "Booking"
+        },
+        {
+          "source": "Booking",
+          "relationship": "FOR",
+          "target": "Flight"
+        },
+        {
+          "source": "Booking",
+          "relationship": "AT",
+          "target": "Hotel"
+        },
+        {
+          "source": "Hotel",
+          "relationship": "LOCATED_IN",
+          "target": "City"
+        }
+      ],
+      "constraints": [
+        {
+          "type": "EXISTENCE",
+          "node_type": "Flight",
+          "property_names": ["flight_number"]
+        },
+        {
+          "type": "EXISTENCE",
+          "node_type": "Airport",
+          "property_names": ["iata_code"]
+        }
+      ],
+      "additional_node_types": false,
+      "additional_relationship_types": false,
+      "additional_patterns": false
+    }
+  },
+  {
+    "id": "it",
+    "name": "IT infrastructure",
+    "description": "Applications, services, servers, networks and the teams that own them",
+    "schema": {
+      "node_types": [
+        {
+          "label": "Application",
+          "description": "A business application",
+          "properties": [
+            {
+              "name": "version",
+              "type": "STRING"
+            },
+            {
+              "name": "criticality",
+              "type": "STRING"
+            }
+          ]
+        },
+        {
+          "label": "Service",
+          "description": "A running service or microservice",
+          "properties": [
+            {
+              "name": "port",
+              "type": "INTEGER"
+            }
+          ]
+        },
+        {
+          "label": "Server",
+          "description": "A physical or virtual machine",
+          "properties": [
+            {
+              "name": "hostname",
+              "type": "STRING"
+            },
+            {
+              "name": "ip_address",
+              "type": "STRING"
+            },
+            {
+              "name": "operating_system",
+              "type": "STRING"
+            }
+          ]
+        },
+        {
+          "label": "Database",
+          "description": "A database instance",
+          "properties": [
+            {
+              "name": "engine",
+              "type": "STRING"
+            },
+            {
+              "name": "version",
+              "type": "STRING"
+            }
+          ]
+        },
+        {
+          "label": "Network",
+          "description": "A network or subnet",
+          "properties": [
+            {
+              "name": "cidr",
+              "type": "STRING"
+            }
+          ]
+        },
+        {
+          "label": "DataCenter",
+          "description": "A data center or cloud region",
+          "properties": [
+            {
+              "name": "location",
+              "type": "STRING"
+            }
+          ]
+        },
+        {
+          "label": "Team",
+          "description": "A team that owns systems"
+        }
+      ],
+      "relationship_types": [
+        {
+          "label": "USES"
+        },
+        {
+          "label": "RUNS_ON"
+        },
+        {
+          "label": "DEPENDS_ON"
+        },
+        {
+          "label": "STORES_DATA_IN"
+        },
+        {
+          "label": "CONNECTED_TO"
+        },
+        {
+          "label": "HOSTED_IN"
+        },
+        {
+          "label": "OWNS"
+        }
+      ],
+      "patterns": [
+        {
+          "source": "Application",
+          "relationship": "USES",
+          "target": "Service"
+        },
+        {
+          "source": "Service",
+          "relationship": "RUNS_ON",
+          "target": "Server"
+        },
+        {
+          "source": "Service",
+          "relationship": "DEPENDS_ON",
+          "target": "Service"
+        },
+        {
+          "source": "Application",
+          "relationship": "STORES_DATA_IN",
+          "target": "Database"
+        },
+        {
+          "source": "Database",
+          "relationship": "RUNS_ON",
+          "target": "Server"
+        },
+        {
+          "source": "Server",
+          "relationship": "CONNECTED_TO",
+          "target": "Network"
+        },
+        {
+          "source": "Server",
+          "relationship": "HOSTED_IN",
+          "target": "DataCenter"
+        },
+        {
+          "source": "Team",
+          "relationship": "OWNS",
+          "target": "Application"
+        }
+      ],
+      "constraints": [
+        {
+          "type": "EXISTENCE",
+          "node_type": "Server",
+          "property_names": ["hostname"]
+        }
+      ],
+      "additional_node_types": false,
+      "additional_relationship_types": false,
+      "additional_patterns": false
+    }
+  },
+  {
+    "id": "research",
+    "name": "Research & academia",
+    "description": "Papers, authors, institutions, topics and funding",
+    "schema": {
+      "node_types": [
+        {
+          "label": "Paper",
+          "description": "A research article or preprint",
+          "properties": [
+            {
+              "name": "title",
+              "type": "STRING"
+            },
+            {
+              "name": "publication_year",
+              "type": "INTEGER"
+            },
+            {
+              "name": "doi",
+              "type": "STRING"
+            }
+          ]
+        },
+        {
+          "label": "Author",
+          "description": "A researcher",
+          "properties": [
+            {
+              "name": "orcid",
+              "type": "STRING"
+            }
+          ]
+        },
+        {
+          "label": "Institution",
+          "description": "A university, lab or company",
+          "properties": [
+            {
+              "name": "country",
+              "type": "STRING"
+            }
+          ]
+        },
+        {
+          "label": "Topic",
+          "description": "A research field or keyword"
+        },
+        {
+          "label": "Venue",
+          "description": "A journal or conference"
+        },
+        {
+          "label": "Grant",
+          "description": "A research grant",
+          "properties": [
+            {
+              "name": "amount",
+              "type": "FLOAT"
+            },
+            {
+              "name": "funder",
+              "type": "STRING"
+            }
+          ]
+        },
+        {
+          "label": "Dataset",
+          "description": "A dataset used or released"
+        }
+      ],
+      "relationship_types": [
+        {
+          "label": "WROTE"
+        },
+        {
+          "label": "AFFILIATED_WITH"
+        },
+        {
+          "label": "CITES"
+        },
+        {
+          "label": "ABOUT"
+        },
+        {
+          "label": "PUBLISHED_IN"
+        },
+        {
+          "label": "FUNDED"
+        },
+        {
+          "label": "USES"
+        }
+      ],
+      "patterns": [
+        {
+          "source": "Author",
+          "relationship": "WROTE",
+          "target": "Paper"
+        },
+        {
+          "source": "Author",
+          "relationship": "AFFILIATED_WITH",
+          "target": "Institution"
+        },
+        {
+          "source": "Paper",
+          "relationship": "CITES",
+          "target": "Paper"
+        },
+        {
+          "source": "Paper",
+          "relationship": "ABOUT",
+          "target": "Topic"
+        },
+        {
+          "source": "Paper",
+          "relationship": "PUBLISHED_IN",
+          "target": "Venue"
+        },
+        {
+          "source": "Grant",
+          "relationship": "FUNDED",
+          "target": "Paper"
+        },
+        {
+          "source": "Paper",
+          "relationship": "USES",
+          "target": "Dataset"
+        }
+      ],
+      "constraints": [
+        {
+          "type": "EXISTENCE",
+          "node_type": "Paper",
+          "property_names": ["title"]
+        }
+      ],
+      "additional_node_types": false,
+      "additional_relationship_types": false,
+      "additional_patterns": false
+    }
+  },
+  {
+    "id": "legal",
+    "name": "Legal contracts",
+    "description": "Contracts, parties, clauses, obligations and jurisdictions",
+    "schema": {
+      "node_types": [
+        {
+          "label": "Contract",
+          "description": "An agreement between parties",
+          "properties": [
+            {
+              "name": "contract_type",
+              "type": "STRING"
+            },
+            {
+              "name": "effective_date",
+              "type": "DATE"
+            },
+            {
+              "name": "expiry_date",
+              "type": "DATE"
+            },
+            {
+              "name": "value",
+              "type": "FLOAT"
+            },
+            {
+              "name": "currency",
+              "type": "STRING"
+            }
+          ]
+        },
+        {
+          "label": "Party",
+          "description": "A company or person that signs a contract",
+          "properties": [
+            {
+              "name": "role",
+              "type": "STRING"
+            }
+          ]
+        },
+        {
+          "label": "Clause",
+          "description": "A clause such as termination or confidentiality",
+          "properties": [
+            {
+              "name": "clause_type",
+              "type": "STRING"
+            }
+          ]
+        },
+        {
+          "label": "Obligation",
+          "description": "Something a party must do",
+          "properties": [
+            {
+              "name": "due_date",
+              "type": "DATE"
+            }
+          ]
+        },
+        {
+          "label": "Jurisdiction",
+          "description": "The governing law or court"
+        },
+        {
+          "label": "Signatory",
+          "description": "A person who signs on behalf of a party",
+          "properties": [
+            {
+              "name": "job_title",
+              "type": "STRING"
+            }
+          ]
+        }
+      ],
+      "relationship_types": [
+        {
+          "label": "PARTY_TO"
+        },
+        {
+          "label": "HAS_CLAUSE"
+        },
+        {
+          "label": "CREATES"
+        },
+        {
+          "label": "OWED_BY"
+        },
+        {
+          "label": "GOVERNED_BY"
+        },
+        {
+          "label": "SIGNED"
+        },
+        {
+          "label": "REPRESENTS"
+        },
+        {
+          "label": "AMENDS"
+        }
+      ],
+      "patterns": [
+        {
+          "source": "Party",
+          "relationship": "PARTY_TO",
+          "target": "Contract"
+        },
+        {
+          "source": "Contract",
+          "relationship": "HAS_CLAUSE",
+          "target": "Clause"
+        },
+        {
+          "source": "Clause",
+          "relationship": "CREATES",
+          "target": "Obligation"
+        },
+        {
+          "source": "Obligation",
+          "relationship": "OWED_BY",
+          "target": "Party"
+        },
+        {
+          "source": "Contract",
+          "relationship": "GOVERNED_BY",
+          "target": "Jurisdiction"
+        },
+        {
+          "source": "Signatory",
+          "relationship": "SIGNED",
+          "target": "Contract"
+        },
+        {
+          "source": "Signatory",
+          "relationship": "REPRESENTS",
+          "target": "Party"
+        },
+        {
+          "source": "Contract",
+          "relationship": "AMENDS",
+          "target": "Contract"
+        }
+      ],
+      "constraints": [
+        {
+          "type": "EXISTENCE",
+          "node_type": "Contract",
+          "property_names": ["contract_type"]
+        }
+      ],
+      "additional_node_types": false,
+      "additional_relationship_types": false,
+      "additional_patterns": false
+    }
+  },
+  {
+    "id": "hr",
+    "name": "People & organizations",
+    "description": "Employees, roles, teams, skills and projects",
+    "schema": {
+      "node_types": [
+        {
+          "label": "Employee",
+          "description": "A person working for the organization",
+          "properties": [
+            {
+              "name": "email",
+              "type": "STRING"
+            },
+            {
+              "name": "hire_date",
+              "type": "DATE"
+            }
+          ]
+        },
+        {
+          "label": "Role",
+          "description": "A job title or position",
+          "properties": [
+            {
+              "name": "level",
+              "type": "STRING"
+            }
+          ]
+        },
+        {
+          "label": "Department",
+          "description": "A department or team"
+        },
+        {
+          "label": "Skill",
+          "description": "A skill or technology"
+        },
+        {
+          "label": "Project",
+          "description": "A project or initiative",
+          "properties": [
+            {
+              "name": "start_date",
+              "type": "DATE"
+            },
+            {
+              "name": "status",
+              "type": "STRING"
+            }
+          ]
+        },
+        {
+          "label": "Office",
+          "description": "An office location",
+          "properties": [
+            {
+              "name": "city",
+              "type": "STRING"
+            },
+            {
+              "name": "country",
+              "type": "STRING"
+            }
+          ]
+        }
+      ],
+      "relationship_types": [
+        {
+          "label": "HAS_ROLE"
+        },
+        {
+          "label": "WORKS_IN"
+        },
+        {
+          "label": "REPORTS_TO"
+        },
+        {
+          "label": "HAS_SKILL"
+        },
+        {
+          "label": "WORKS_ON"
+        },
+        {
+          "label": "OWNS"
+        },
+        {
+          "label": "BASED_IN"
+        },
+        {
+          "label": "REQUIRES"
+        }
+      ],
+      "patterns": [
+        {
+          "source": "Employee",
+          "relationship": "HAS_ROLE",
+          "target": "Role"
+        },
+        {
+          "source": "Employee",
+          "relationship": "WORKS_IN",
+          "target": "Department"
+        },
+        {
+          "source": "Employee",
+          "relationship": "REPORTS_TO",
+          "target": "Employee"
+        },
+        {
+          "source": "Employee",
+          "relationship": "HAS_SKILL",
+          "target": "Skill"
+        },
+        {
+          "source": "Employee",
+          "relationship": "WORKS_ON",
+          "target": "Project"
+        },
+        {
+          "source": "Department",
+          "relationship": "OWNS",
+          "target": "Project"
+        },
+        {
+          "source": "Employee",
+          "relationship": "BASED_IN",
+          "target": "Office"
+        },
+        {
+          "source": "Project",
+          "relationship": "REQUIRES",
+          "target": "Skill"
+        }
+      ],
+      "constraints": [],
+      "additional_node_types": false,
+      "additional_relationship_types": false,
+      "additional_patterns": false
+    }
+  },
+  {
+    "id": "supply_chain",
+    "name": "Supply chain",
+    "description": "Suppliers, parts, products, sites and shipments",
+    "schema": {
+      "node_types": [
+        {
+          "label": "Supplier",
+          "description": "A company that supplies parts or materials",
+          "properties": [
+            {
+              "name": "country",
+              "type": "STRING"
+            },
+            {
+              "name": "certified",
+              "type": "BOOLEAN"
+            }
+          ]
+        },
+        {
+          "label": "Manufacturer",
+          "description": "A company that makes finished products",
+          "properties": [
+            {
+              "name": "country",
+              "type": "STRING"
+            }
+          ]
+        },
+        {
+          "label": "Product",
+          "description": "A finished good",
+          "properties": [
+            {
+              "name": "sku",
+              "type": "STRING"
+            },
+            {
+              "name": "unit_price",
+              "type": "FLOAT"
+            }
+          ]
+        },
+        {
+          "label": "Component",
+          "description": "A part used to build a product",
+          "properties": [
+            {
+              "name": "part_number",
+              "type": "STRING"
+            },
+            {
+              "name": "lead_time_days",
+              "type": "INTEGER"
+            }
+          ]
+        },
+        {
+          "label": "Warehouse",
+          "description": "A storage or distribution site",
+          "properties": [
+            {
+              "name": "city",
+              "type": "STRING"
+            }
+          ]
+        },
+        {
+          "label": "Shipment",
+          "description": "A delivery between sites",
+          "properties": [
+            {
+              "name": "shipped_on",
+              "type": "DATE"
+            },
+            {
+              "name": "quantity",
+              "type": "INTEGER"
+            },
+            {
+              "name": "is_delayed",
+              "type": "BOOLEAN"
+            }
+          ]
+        }
+      ],
+      "relationship_types": [
+        {
+          "label": "SUPPLIES"
+        },
+        {
+          "label": "USED_IN"
+        },
+        {
+          "label": "MAKES"
+        },
+        {
+          "label": "STORED_AT"
+        },
+        {
+          "label": "SHIPPED_FROM"
+        },
+        {
+          "label": "SHIPPED_TO"
+        },
+        {
+          "label": "CONTAINS"
+        }
+      ],
+      "patterns": [
+        {
+          "source": "Supplier",
+          "relationship": "SUPPLIES",
+          "target": "Component"
+        },
+        {
+          "source": "Component",
+          "relationship": "USED_IN",
+          "target": "Product"
+        },
+        {
+          "source": "Manufacturer",
+          "relationship": "MAKES",
+          "target": "Product"
+        },
+        {
+          "source": "Product",
+          "relationship": "STORED_AT",
+          "target": "Warehouse"
+        },
+        {
+          "source": "Shipment",
+          "relationship": "SHIPPED_FROM",
+          "target": "Supplier"
+        },
+        {
+          "source": "Shipment",
+          "relationship": "SHIPPED_TO",
+          "target": "Warehouse"
+        },
+        {
+          "source": "Shipment",
+          "relationship": "CONTAINS",
+          "target": "Component"
+        },
+        {
+          "source": "Shipment",
+          "relationship": "CONTAINS",
+          "target": "Product"
+        }
+      ],
+      "constraints": [
+        {
+          "type": "EXISTENCE",
+          "node_type": "Product",
+          "property_names": ["sku"]
+        },
+        {
+          "type": "EXISTENCE",
+          "node_type": "Component",
+          "property_names": ["part_number"]
+        }
+      ],
+      "additional_node_types": false,
+      "additional_relationship_types": false,
+      "additional_patterns": false
+    }
+  }
+]
