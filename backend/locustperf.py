@@ -18,7 +18,7 @@ class UserBehavior(TaskSet):
             "database": "",
             "userName": ""
         }
-        with self.client.post("/connect", json=payload, catch_response=True) as response:
+        with self.client.post("/connect", data=payload, catch_response=True) as response:
             results["total_requests"] += 1
             if response.status_code == 200:
                 results["response_times"].append(response.elapsed.total_seconds())
@@ -38,13 +38,18 @@ class UserBehavior(TaskSet):
 
     @task
     def get_sources_list(self):
-        with self.client.get("/sources_list", catch_response=True) as response:
+        payload = {
+            "uri": "",
+            "database": "",
+            "userName": ""
+        }
+        with self.client.post("/sources_list", data=payload, catch_response=True) as response:
             results["total_requests"] += 1
             if response.status_code == 200:
                 results["response_times"].append(response.elapsed.total_seconds())
             else:
                 results["total_failures"] += 1
-                response.failure("Failed GET request")
+                response.failure("Failed POST request")
 
     # @task(4)
     # def upload_file(self):
