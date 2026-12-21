@@ -17,7 +17,7 @@ from langchain_neo4j import Neo4jGraph
 
 from src.create_chunks import CreateChunksofDocument
 from src.document_sources.gcs_bucket import (
-    copy_failed_file, delete_file_from_gcs, get_documents_from_gcs,
+    copy_failed_file, delete_file_from_gcs, get_documents_from_gcs, get_documents_from_upload_cache,
     get_gcs_bucket_files_info, merge_file_gcs, upload_file_to_gcs
 )
 from src.document_sources.local_file import get_documents_from_file_by_path
@@ -323,7 +323,7 @@ async def extract_graph_from_file_local_file(credentials, params, merged_file_pa
   if params.retry_condition in ["", None] or params.retry_condition not in [DELETE_ENTITIES_AND_START_FROM_BEGINNING, START_FROM_LAST_PROCESSED_POSITION]:
     if GCS_FILE_CACHE:
       folder_name = create_gcs_bucket_folder_name_hashed(credentials.uri, params.file_name)
-      file_name, pages = get_documents_from_gcs( PROJECT_ID, BUCKET_UPLOAD_FILE, folder_name, params.file_name)
+      file_name, pages = get_documents_from_upload_cache(PROJECT_ID, BUCKET_UPLOAD_FILE, folder_name, params.file_name)
     else:
       file_name, pages, file_extension = get_documents_from_file_by_path(merged_file_path, params.file_name)
     if pages is None or len(pages)==0:
