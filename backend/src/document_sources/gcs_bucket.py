@@ -123,10 +123,6 @@ def get_documents_from_gcs(gcs_project_id, gcs_bucket_name, gcs_bucket_folder, g
     """
     Loads a user-chosen document from a GCS bucket with the user's own Google access token.
 
-    Bucket, folder and file name come from the request, so the read must use the caller's
-    identity: without a token it is refused. Reading with the backend's own service account here
-    would let any API user fetch any object that account can read (other users' uploads,
-    failed files, config). The app's own upload cache uses get_documents_from_upload_cache.
 
     Args:
         gcs_project_id (str): GCP project ID.

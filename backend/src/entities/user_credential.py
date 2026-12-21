@@ -37,11 +37,6 @@ def _with_server_credentials(uri: Optional[str], userName: Optional[str], passwo
                              database: Optional[str]) -> tuple:
     """Resolve a password-less request to the backend's own NEO4J_* account.
 
-    Without a password, Neo4jGraph, graph_query.get_graphDB_driver and communities.get_gds_driver
-    authenticate with NEO4J_USERNAME / NEO4J_PASSWORD against whatever uri the request carries.
-    Those credentials may only go to NEO4J_URI: any other host would receive them in the Bolt
-    handshake, so a caller could point uri at a server it controls and collect them.
-    Requests with their own password, and servers without NEO4J_PASSWORD, are unchanged.
     """
     server_password = os.getenv("NEO4J_PASSWORD")
     if password or not server_password:
