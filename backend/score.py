@@ -12,6 +12,7 @@ from typing import List
 import uvicorn
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, File, Form, Request, UploadFile
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi_health import health
@@ -27,7 +28,8 @@ from src.auth_middleware import BearerAuthMiddleware
 from src.chunkid_entities import get_entities_from_chunkids
 from src.communities import create_communities
 from src.entities.source_extract_params import SourceScanExtractParams, get_source_scan_extract_params
-from src.entities.user_credential import Neo4jCredentials, get_neo4j_credentials, get_neo4j_credentials_from_session
+from src.entities.user_credential import (Neo4jCredentials, ServerAccountNotAllowed, get_neo4j_credentials,
+                                          get_neo4j_credentials_from_session)
 from src.graphDB_dataAccess import graphDBdataAccess
 from src.graph_query import get_chunktext_results, get_graph_results, visualize_schema
 from src.logger import CustomLogger
@@ -144,6 +146,14 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.add_middleware(SessionMiddleware, secret_key=os.urandom(24))
+
+
+@app.exception_handler(ServerAccountNotAllowed)
+async def server_account_not_allowed_handler(request: Request, exc: ServerAccountNotAllowed):
+    """The usual {"status": "Failed", ...} envelope (HTTP 200), so the UI shows the reason."""
+    logging.warning("Refused password-less Neo4j connection to a host other than NEO4J_URI")
+    return JSONResponse(content=create_api_response("Failed", message="Neo4j connection not allowed",
+                                                    error=str(exc)))
 app.add_api_route("/health", health([healthy_condition, healthy]))
 
 
