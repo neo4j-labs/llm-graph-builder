@@ -206,6 +206,32 @@ gcloud run deploy dev-backend \
 
 ---
 
+### **Deploy on Floo**
+
+Deploy the application on **Floo**, a platform for building and running production web apps with your agent: hosting, Postgres, auth, scheduled jobs and storage, managed through MCP. Floo runs the same two services as the `docker-compose.yml` topology above. Neo4j itself stays external, for example a Neo4j Aura instance, because Floo does not provide a Neo4j database.
+
+1. **Connect your agent to Floo:** Add the remote Floo MCP server (`https://api.getfloo.com/mcp`, Streamable HTTP) to your agent and authenticate with your Floo API key as a bearer token, for example via the `FLOO_KEY` environment variable. See the Floo MCP guide: https://getfloo.com/docs/guides/mcp
+2. **Create the backend service:** Create a Floo service from the `backend` folder using its existing `Dockerfile` (port `8000`). Set the secrets and environment variables from `backend/example.env` in Floo instead of committing a `.env` file, including:
+   ```bash
+   NEO4J_URI=<your-neo4j-uri>
+   NEO4J_USERNAME=<your-username>
+   NEO4J_PASSWORD=<your-password>
+   NEO4J_DATABASE=<your-database-name>
+   OPENAI_API_KEY=<your-openai-api-key>
+   DIFFBOT_API_KEY=<your-diffbot-api-key>
+   GCS_FILE_CACHE=False
+   ```
+   Leave `GCS_FILE_CACHE=False` unless you also provide Google Cloud credentials, and keep `GCP_LOG_METRICS_ENABLED=False`. If the deployment needs a relational store alongside Neo4j, provision Floo managed Postgres and pass its connection string to the service as a secret environment variable.
+3. **Create the frontend service:** Create a second Floo service from the `frontend` folder using its existing `Dockerfile` (port `8080`), passing the build arguments from `frontend/example.env`. Point the frontend at the deployed backend service:
+   ```bash
+   VITE_BACKEND_API_URL=<your-floo-backend-url>
+   VITE_ENV=PROD
+   VITE_REACT_APP_SOURCES="local,youtube,wiki,s3,web"
+   ```
+4. **Open the application:** Open the frontend service URL Floo assigns, then connect to your Neo4j instance as described under Usage below.
+
+---
+
 ## For local llms (Ollama)
 1. Pull the docker image of ollama
    ```bash
