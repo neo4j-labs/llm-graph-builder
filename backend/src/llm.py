@@ -25,9 +25,8 @@ def get_llm(model: str):
     env_value = get_value_from_env(env_key)
 
     if not env_value:
-        err = f"Environment variable '{env_key}' is not defined as per format or missing"
-        logging.error(err)
-        raise Exception(err)
+        logging.warning("No configuration for model key %s", env_key)
+        raise LLMGraphBuilderException("Unsupported model")
     
     logging.info("Model: {}".format(env_key))
     callback_handler = UniversalTokenUsageHandler()
