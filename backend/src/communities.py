@@ -188,12 +188,9 @@ COMMUNITY_INDEX_FULL_TEXT_QUERY = f"CREATE FULLTEXT INDEX {COMMUNITY_FULLTEXT_IN
 
 
 def get_gds_driver(uri, username, password, database):
+    from src.entities.user_credential import _with_server_credentials
+    uri, username, password, database = _with_server_credentials(uri, username, password, database)
     try:
-        if all(v is None for v in [username, password]):
-            username= get_value_from_env('NEO4J_USERNAME')
-            database= get_value_from_env('NEO4J_DATABASE')
-            password= get_value_from_env('NEO4J_PASSWORD')
-            
         gds = GraphDataScience(
             endpoint=uri,
             auth=(username, password),

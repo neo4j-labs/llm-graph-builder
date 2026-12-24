@@ -3,7 +3,6 @@ import logging
 import os
 import threading
 import time
-from urllib.parse import parse_qs
 
 from dotenv import load_dotenv
 from fastapi.responses import JSONResponse
@@ -17,8 +16,6 @@ load_dotenv()
 
 AUTH0_DOMAIN = os.getenv("AUTH0_DOMAIN", "").strip()
 AUTH_EXEMPT_PATHS = {"/health", "/docs", "/redoc", "/openapi.json", "/backend_connection_configuration"}
-# EventSource cannot send custom headers, so these endpoints may pass the token as a query param
-SSE_TOKEN_PATHS = ("/update_extract_status/", "/document_status/")
 
 # Auth0 /userinfo is rate limited (~5 req/min per token), so a validated token is cached
 # and revalidated only after the TTL expires instead of on every request.
@@ -148,8 +145,8 @@ class BearerAuthMiddleware:
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
         
-        # Check if authentication is required
-        if not get_value_from_env("AUTHENTICATION_REQUIRED", False, bool):
+        # Check if authentication is required (fail-closed by default)
+        if not get_value_from_env("AUTHENTICATION_REQUIRED", True, bool):
             return await self.app(scope, receive, send)
         
         path = scope["path"]
@@ -158,17 +155,13 @@ class BearerAuthMiddleware:
         if path in AUTH_EXEMPT_PATHS or scope["method"] == "OPTIONS":
             return await self.app(scope, receive, send)
         
-        # Extract token from Authorization header
+        # Extract token from Authorization header only (never query params, which leak in logs/history)
         token = None
         auth_header = next((value for name, value in scope["headers"] if name == b"authorization"), None)
         if auth_header is not None:
             parts = auth_header.decode("utf-8", errors="ignore").split(" ", 1)
             if len(parts) == 2 and parts[0].lower() == "bearer" and parts[1].strip():
                 token = parts[1].strip()
-        # For SSE endpoints, token can be in query string (since EventSource can't set headers)
-        elif path.startswith(SSE_TOKEN_PATHS):
-            query = parse_qs(scope.get("query_string", b"").decode("utf-8"))
-            token = next(iter(query.get("access_token", [])), None)
         
         # Reject request if no token provided
         if not token:

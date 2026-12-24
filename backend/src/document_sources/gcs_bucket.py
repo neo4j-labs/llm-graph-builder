@@ -1,6 +1,7 @@
 import os
 import logging
 import io
+import re
 import time
 from google.cloud import storage
 from langchain_community.document_loaders import GCSFileLoader
@@ -58,6 +59,10 @@ def get_gcs_bucket_files_info(gcs_project_id, gcs_bucket_name, gcs_bucket_folder
     Raises:
         LLMGraphBuilderException: If the bucket does not exist or access fails.
     """
+    if creds is None or not getattr(creds, "token", None):
+        raise LLMGraphBuilderException(
+            "Listing a GCS bucket requires a Google access token. Sign in with Google and try again."
+        )
     storage_client = storage.Client(project=gcs_project_id, credentials=creds)
     file_name = ''
     try:
@@ -106,63 +111,97 @@ def gcs_loader_func(file_path):
     loader, _ = load_document_content(file_path)
     return loader
 
+_HASHED_FOLDER_RE = re.compile(r"^[0-9a-f]{40}$")
+
+
+def _blob_name(folder, file_name):
+    if folder and folder.strip():
+        return f"{folder.rstrip('/')}/{file_name}"
+    return file_name
+
+
 def get_documents_from_gcs(gcs_project_id, gcs_bucket_name, gcs_bucket_folder, gcs_blob_filename, access_token=None):
     """
-    Loads documents from a GCS bucket, handling both public and token-based access.
+    Loads a user-chosen document from a GCS bucket with the user's own Google access token.
 
     Args:
         gcs_project_id (str): GCP project ID.
         gcs_bucket_name (str): GCS bucket name.
         gcs_bucket_folder (str): Folder path in the bucket.
         gcs_blob_filename (str): File name in the bucket.
-        access_token (str, optional): OAuth2 access token.
+        access_token (str): The user's OAuth2 access token (required).
 
     Returns:
         tuple: (gcs_blob_filename, list of Document objects)
 
     Raises:
-        LLMGraphBuilderException: If file does not exist or loading fails.
+        LLMGraphBuilderException: If the token is missing, the file does not exist or loading fails.
     """
+    if not access_token:
+        raise LLMGraphBuilderException(
+            "Reading from a GCS bucket requires a Google access token. Sign in with Google and try again."
+        )
     ensure_nltk_resources()
-
-    if gcs_bucket_folder and gcs_bucket_folder.strip():
-        blob_name = f"{gcs_bucket_folder.rstrip('/')}/{gcs_blob_filename}"
-    else:
-        blob_name = gcs_blob_filename
-
+    blob_name = _blob_name(gcs_bucket_folder, gcs_blob_filename)
     logger.info("GCS project_id : %s", gcs_project_id)
 
     try:
-        if access_token is None:
-            storage_client = storage.Client(project=gcs_project_id)
-            bucket = storage_client.bucket(gcs_bucket_name)
-            blob = bucket.blob(blob_name)
-            if blob.exists():
-                loader = GCSFileLoader(
-                    project_name=gcs_project_id,
-                    bucket=gcs_bucket_name,
-                    blob=blob_name,
-                    loader_func=gcs_loader_func
-                )
-                pages = loader.load()
-            else:
-                raise LLMGraphBuilderException('File does not exist, Please re-upload the file and try again.')
+        creds = Credentials(access_token)
+        storage_client = storage.Client(project=gcs_project_id, credentials=creds)
+        bucket = storage_client.bucket(gcs_bucket_name)
+        blob = bucket.blob(blob_name)
+        if blob.exists():
+            content = blob.download_as_bytes()
+            pdf_file = io.BytesIO(content)
+            pdf_reader = PdfReader(pdf_file)
+            text = ""
+            for page in pdf_reader.pages:
+                text += page.extract_text() or ""
+            pages = [Document(page_content=text)]
         else:
-            creds = Credentials(access_token)
-            storage_client = storage.Client(project=gcs_project_id, credentials=creds)
-            bucket = storage_client.bucket(gcs_bucket_name)
-            blob = bucket.blob(blob_name)
-            if blob.exists():
-                content = blob.download_as_bytes()
-                pdf_file = io.BytesIO(content)
-                pdf_reader = PdfReader(pdf_file)
-                text = ""
-                for page in pdf_reader.pages:
-                    text += page.extract_text() or ""
-                pages = [Document(page_content=text)]
-            else:
-                raise LLMGraphBuilderException(f'File Not Found in GCS bucket - {gcs_bucket_name}')
+            raise LLMGraphBuilderException(f'File Not Found in GCS bucket - {gcs_bucket_name}')
         return gcs_blob_filename, pages
+    except Exception as exc:
+        raise LLMGraphBuilderException(str(exc)) from exc
+
+
+def get_documents_from_upload_cache(gcs_project_id, bucket_name, folder_name, file_name):
+    """
+    Loads a local upload from the app's own GCS cache (GCS_FILE_CACHE) with the backend's identity.
+
+    Only for the server-side cache: the bucket is BUCKET_UPLOAD_FILE (server config), the folder is
+    sha1(uri + file_name) computed by the backend, and file_name is a single sanitized name.
+
+    Raises:
+        LLMGraphBuilderException: If the inputs are not a cache location, the file does not exist or loading fails.
+    """
+    if not bucket_name:
+        raise LLMGraphBuilderException("GCS upload cache bucket is not configured")
+    if not _HASHED_FOLDER_RE.match(folder_name or ""):
+        raise LLMGraphBuilderException("Invalid upload cache folder")
+    if (
+        not file_name
+        or file_name in (".", "..")
+        or "/" in file_name
+        or "\\" in file_name
+        or "\x00" in file_name
+    ):
+        raise LLMGraphBuilderException("Invalid file name")
+    ensure_nltk_resources()
+    blob_name = _blob_name(folder_name, file_name)
+    try:
+        storage_client = storage.Client(project=gcs_project_id)
+        bucket = storage_client.bucket(bucket_name)
+        blob = bucket.blob(blob_name)
+        if not blob.exists():
+            raise LLMGraphBuilderException('File does not exist, Please re-upload the file and try again.')
+        loader = GCSFileLoader(
+            project_name=gcs_project_id,
+            bucket=bucket_name,
+            blob=blob_name,
+            loader_func=gcs_loader_func
+        )
+        return file_name, loader.load()
     except Exception as exc:
         raise LLMGraphBuilderException(str(exc)) from exc
 

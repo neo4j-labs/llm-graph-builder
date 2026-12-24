@@ -42,7 +42,7 @@ def validate_startup_config() -> None:
     origins = [o.strip() for o in (os.getenv("ALLOWED_FRONTEND_ORIGINS") or "").split(",") if o.strip()]
     if not origins or "*" in origins:
         problems.append("ALLOWED_FRONTEND_ORIGINS must list explicit origins (not empty, not '*')")
-    if not get_value_from_env("AUTHENTICATION_REQUIRED", False, bool):
+    if not get_value_from_env("AUTHENTICATION_REQUIRED", True, bool):
         problems.append("AUTHENTICATION_REQUIRED must be true")
     elif not (os.getenv("AUTH0_DOMAIN") or "").strip():
         problems.append("AUTH0_DOMAIN must be set when AUTHENTICATION_REQUIRED is true")

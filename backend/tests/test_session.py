@@ -144,7 +144,6 @@ def test_prod_requires_session_secret(monkeypatch):
         validate_startup_config()
 
 
-def test_cors_any_origin_echoes_origin_with_credentials(client):
+def test_cors_default_is_closed(client):
     resp = client.get("/health", headers={"Origin": "http://localhost:5173"})
-    assert resp.headers["access-control-allow-origin"] == "http://localhost:5173"
-    assert resp.headers["access-control-allow-credentials"] == "true"
+    assert "access-control-allow-origin" not in resp.headers

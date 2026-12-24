@@ -1,7 +1,9 @@
 import base64
 import binascii
+import os
 from pydantic import BaseModel, ConfigDict, Field
 from typing import Optional
+from urllib.parse import urlparse
 from fastapi import Form, HTTPException, Request, Response
 
 # Credentials for the GET status endpoints come from an encrypted HttpOnly session cookie
@@ -16,6 +18,39 @@ def _decode_password(password: Optional[str]) -> Optional[str]:
         return base64.b64decode(password).decode("utf-8")
     except (binascii.Error, UnicodeDecodeError):
         return password
+
+
+class ServerAccountNotAllowed(ValueError):
+    """A password-less request named a Neo4j host other than the server's own NEO4J_URI."""
+
+
+def _host_and_port(uri: str) -> tuple[str, int]:
+    parsed = urlparse(uri.strip())
+    try:
+        port = parsed.port or 7687
+    except ValueError as exc:
+        raise ServerAccountNotAllowed(f"Invalid port in Neo4j URI: {uri}") from exc
+    return (parsed.hostname or "").lower(), port
+
+
+def _with_server_credentials(
+    uri: Optional[str],
+    userName: Optional[str],
+    password: Optional[str],
+    database: Optional[str],
+) -> tuple:
+    """Resolve a password-less request to the backend's own NEO4J_* account only for NEO4J_URI."""
+    server_password = os.getenv("NEO4J_PASSWORD")
+    if password or not server_password:
+        return uri, userName, password, database
+    server_uri = os.getenv("NEO4J_URI")
+    if uri and (not server_uri or _host_and_port(uri) != _host_and_port(server_uri)):
+        raise ServerAccountNotAllowed(
+            "A password is required to connect to a Neo4j database other than the server's own"
+        )
+    if not server_uri:
+        return uri, userName, password, database
+    return server_uri, os.getenv("NEO4J_USERNAME"), server_password, database or os.getenv("NEO4J_DATABASE")
 
 class Neo4jCredentials(BaseModel):
     """
@@ -57,7 +92,11 @@ async def get_neo4j_credentials(
 
     token_email = getattr(request.state, "token_email", None)
     decoded_password = _decode_password(password)
+    resolved_uri, resolved_user, resolved_password, resolved_database = _with_server_credentials(
+        uri, userName, decoded_password, database
+    )
 
+    # Store what the client sent so the server's own NEO4J_PASSWORD is never persisted in the cookie.
     if uri:
         set_session_cookie(response, {
             "uri": uri,
@@ -68,10 +107,10 @@ async def get_neo4j_credentials(
         })
 
     return Neo4jCredentials(
-        uri=uri,
-        userName=userName,
-        password=decoded_password,
-        database=database,
+        uri=resolved_uri,
+        userName=resolved_user,
+        password=resolved_password,
+        database=resolved_database,
         email=token_email
     )
 
@@ -99,10 +138,17 @@ async def get_neo4j_credentials_from_session(
     if token_email and session.get("email") != token_email:
         raise HTTPException(status_code=401, detail="Session belongs to a different user. Please connect again.")
 
+    uri, userName, password, database = _with_server_credentials(
+        session.get("uri"),
+        session.get("userName"),
+        session.get("password"),
+        session.get("database"),
+    )
+
     return Neo4jCredentials(
-        uri=session.get("uri"),
-        userName=session.get("userName"),
-        password=session.get("password"),
-        database=session.get("database"),
+        uri=uri,
+        userName=userName,
+        password=password,
+        database=database,
         email=token_email
     )
