@@ -1,4 +1,5 @@
 """Security checks: prod startup check, Neo4j URI policy, read-only graph chat, removed middleware/package."""
+import base64
 import socket
 from pathlib import Path
 
@@ -244,6 +245,41 @@ def test_create_graph_chain_gets_read_only_graph(monkeypatch):
     assert captured["graph"] is not graph
     assert type(captured["graph"]).query is security._read_only_query
     assert isinstance(captured["graph"], _GraphLike)
+
+
+# --- the backend's own NEO4J_* account is only ever used against NEO4J_URI ---------
+
+SERVER_URI = "neo4j+s://db.example.com"
+
+
+@pytest.fixture
+def server_account(monkeypatch, score_module):
+    monkeypatch.setenv("NEO4J_URI", SERVER_URI)
+    monkeypatch.setenv("NEO4J_USERNAME", "svc")
+    monkeypatch.setenv("NEO4J_PASSWORD", "server-secret")
+    monkeypatch.setenv("NEO4J_DATABASE", "neo4j")
+    monkeypatch.setattr(score_module, "connection_check_and_get_vector_dimensions",
+                        lambda *a: {"message": "Connection Successful"})
+
+
+@pytest.mark.parametrize("form, expected", [
+    ({"uri": "neo4j+s://attacker.example.net"}, None),
+    ({"uri": "neo4j+s://db.example.com:7688", "userName": "svc"}, None),
+    ({"uri": SERVER_URI}, (SERVER_URI, "svc", "server-secret")),
+    ({"uri": "bolt+s://DB.example.com:7687"}, (SERVER_URI, "svc", "server-secret")),
+    ({}, (SERVER_URI, "svc", "server-secret")),
+    ({"uri": "neo4j+s://other.example.org", "userName": "alice",
+      "password": base64.b64encode(b"alice-pw").decode()}, ("neo4j+s://other.example.org", "alice", "alice-pw")),
+])
+def test_server_account_is_bound_to_server_uri(server_account, client, fake_graph, form, expected):
+    body = client.post("/connect", data={**form, "database": "neo4j"}).json()
+    if expected is None:
+        assert body["status"] == "Failed" and body["message"] == "Neo4j connection not allowed", body
+        assert fake_graph == []
+    else:
+        assert body["status"] == "Success", body
+        (graph,) = fake_graph
+        assert (graph.credentials.uri, graph.credentials.userName, graph.credentials.password) == expected
 
 
 # --- removed SessionMiddleware / asyncio package ------------------------------------

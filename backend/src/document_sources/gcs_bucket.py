@@ -187,6 +187,7 @@ def get_documents_from_upload_cache(gcs_project_id, bucket_name, folder_name, fi
         or "\x00" in file_name
     ):
         raise LLMGraphBuilderException("Invalid file name")
+        raise LLMGraphBuilderException("Invalid file name")
     ensure_nltk_resources()
     blob_name = _blob_name(folder_name, file_name)
     try:

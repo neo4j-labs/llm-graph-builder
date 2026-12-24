@@ -1,5 +1,6 @@
 """Encrypted session cookie for the GET status endpoints (src/session.py)."""
 import time
+from http.cookies import SimpleCookie
 
 import pytest
 from fastapi.testclient import TestClient
@@ -83,6 +84,32 @@ def test_status_endpoint_uses_cookie_credentials(https_client, creds, fake_graph
     assert resp.status_code == 200
     assert resp.json()["file_name"]["status"] == "Completed"
     assert _StatusDataAccess.seen["password"] == TEST_PASSWORD  # decrypted from the cookie
+
+
+def test_password_less_session_uses_server_account_without_storing_it(https_client, fake_graph, monkeypatch,
+                                                                       score_module):
+    monkeypatch.setenv("NEO4J_URI", "neo4j+s://db.example.com")
+    monkeypatch.setenv("NEO4J_USERNAME", "svc")
+    monkeypatch.setenv("NEO4J_PASSWORD", "server-secret-7f3a9c41")
+    monkeypatch.setattr(score_module, "connection_check_and_get_vector_dimensions",
+                        lambda *a: {"message": "Connection Successful"})
+    monkeypatch.setattr(score_module, "graphDBdataAccess", _StatusDataAccess)
+    https_client.cookies.clear()
+    resp = https_client.post("/connect", data={"uri": "neo4j+s://db.example.com", "database": "neo4j"})
+    stored = session.decode_session(SimpleCookie(resp.headers["set-cookie"])[session.COOKIE_NAME].value)
+    assert stored["uri"] == "neo4j+s://db.example.com" and not stored.get("password")
+    assert https_client.get("/document_status/a.txt").status_code == 200
+    assert _StatusDataAccess.seen["password"] == "server-secret-7f3a9c41"
+
+
+async def test_password_less_session_for_another_host_is_refused(monkeypatch):
+    from src.security import InvalidNeo4jURI
+
+    monkeypatch.setenv("NEO4J_URI", "neo4j+s://db.example.com")
+    monkeypatch.setenv("NEO4J_PASSWORD", "server-secret")
+    token = session.encode_session({"uri": "neo4j+s://attacker.example.net", "database": "neo4j"})
+    with pytest.raises(InvalidNeo4jURI):
+        await get_neo4j_credentials_from_session(_request(token))
 
 
 def test_clear_session_removes_cookie(https_client, creds, fake_graph, monkeypatch, score_module):

@@ -52,6 +52,7 @@ def _with_server_credentials(
         return uri, userName, password, database
     return server_uri, os.getenv("NEO4J_USERNAME"), server_password, database or os.getenv("NEO4J_DATABASE")
 
+
 class Neo4jCredentials(BaseModel):
     """
     Neo4j database credentials model with validation.
