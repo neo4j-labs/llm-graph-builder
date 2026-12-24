@@ -61,7 +61,8 @@ def get_gcs_bucket_files_info(gcs_project_id, gcs_bucket_name, gcs_bucket_folder
     """
     if creds is None or not getattr(creds, "token", None):
         raise LLMGraphBuilderException(
-            "Listing a GCS bucket requires a Google access token. Sign in with Google and try again.")
+            "Listing a GCS bucket requires a Google access token. Sign in with Google and try again."
+        )
     storage_client = storage.Client(project=gcs_project_id, credentials=creds)
     file_name = ''
     try:
@@ -123,7 +124,6 @@ def get_documents_from_gcs(gcs_project_id, gcs_bucket_name, gcs_bucket_folder, g
     """
     Loads a user-chosen document from a GCS bucket with the user's own Google access token.
 
-
     Args:
         gcs_project_id (str): GCP project ID.
         gcs_bucket_name (str): GCS bucket name.
@@ -139,7 +139,8 @@ def get_documents_from_gcs(gcs_project_id, gcs_bucket_name, gcs_bucket_folder, g
     """
     if not access_token:
         raise LLMGraphBuilderException(
-            "Reading from a GCS bucket requires a Google access token. Sign in with Google and try again.")
+            "Reading from a GCS bucket requires a Google access token. Sign in with Google and try again."
+        )
     ensure_nltk_resources()
     blob_name = _blob_name(gcs_bucket_folder, gcs_blob_filename)
     logger.info("GCS project_id : %s", gcs_project_id)
@@ -178,8 +179,14 @@ def get_documents_from_upload_cache(gcs_project_id, bucket_name, folder_name, fi
         raise LLMGraphBuilderException("GCS upload cache bucket is not configured")
     if not _HASHED_FOLDER_RE.match(folder_name or ""):
         raise LLMGraphBuilderException("Invalid upload cache folder")
-    if (not file_name or file_name in (".", "..") or "/" in file_name or "\\" in file_name
-            or "\x00" in file_name):
+    if (
+        not file_name
+        or file_name in (".", "..")
+        or "/" in file_name
+        or "\\" in file_name
+        or "\x00" in file_name
+    ):
+        raise LLMGraphBuilderException("Invalid file name")
         raise LLMGraphBuilderException("Invalid file name")
     ensure_nltk_resources()
     blob_name = _blob_name(folder_name, file_name)

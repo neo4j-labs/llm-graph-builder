@@ -32,7 +32,7 @@ psutil==7.2.2
 pydantic==2.14.1
 python-dotenv==1.2.4
 python-magic==0.4.27
-PyMuPDF==1.28.2
+PyMuPDF==2.3
 pypdf==6.21.4
 starlette==1.10.0
 sse-starlette==3.5.0

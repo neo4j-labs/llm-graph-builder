@@ -487,7 +487,7 @@ def track_token_usage(
         graph = create_graph_database_connection(credentials)
         daily_tokens_limit = get_value_from_env("DAILY_TOKENS_LIMIT", "250000", "int")
         monthly_tokens_limit = get_value_from_env("MONTHLY_TOKENS_LIMIT", "1000000", "int")
-        auth_required = get_value_from_env("AUTHENTICATION_REQUIRED", False, bool)
+        auth_required = get_value_from_env("AUTHENTICATION_REQUIRED", True, bool)
 
         params = {
             "email": normalized_email,
@@ -651,7 +651,7 @@ def get_remaining_token_limits(email: str, uri: str) -> dict:
         credentials = Neo4jCredentials(uri=token_uri, userName=token_user, password=token_password, database=token_database)
         graph = create_graph_database_connection(credentials)
 
-        auth_required = get_value_from_env("AUTHENTICATION_REQUIRED", False, bool)
+        auth_required = get_value_from_env("AUTHENTICATION_REQUIRED", True, bool)
         user_node = None
         logging.info(f"Authentication required: {auth_required}")
         if auth_required:
@@ -741,7 +741,7 @@ def get_user_embedding_model(email: str, uri: str) -> dict:
         credentials = Neo4jCredentials(uri=token_uri, userName=token_user, password=token_password, database=token_database)
         graph = create_graph_database_connection(credentials)
         logging.info("Graph database connection created successfully")
-        auth_required = get_value_from_env("AUTHENTICATION_REQUIRED", False, bool)
+        auth_required = get_value_from_env("AUTHENTICATION_REQUIRED", True, bool)
         logging.info("Authentication required: %s", auth_required)
         user_node = None
         if auth_required:
@@ -802,7 +802,7 @@ def change_user_embedding_model(email:str, uri:str, new_embedding_provider: str,
         tracker_credentials = Neo4jCredentials(uri=token_uri, userName=token_user, password=token_password, database=token_database)
         tracker_graph = create_graph_database_connection(tracker_credentials)
 
-        auth_required = get_value_from_env("AUTHENTICATION_REQUIRED", False, bool)
+        auth_required = get_value_from_env("AUTHENTICATION_REQUIRED", True, bool)
         user_node = None
         result = None
         if auth_required:

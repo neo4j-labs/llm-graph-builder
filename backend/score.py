@@ -27,8 +27,14 @@ from src.auth_middleware import BearerAuthMiddleware
 from src.chunkid_entities import get_entities_from_chunkids
 from src.communities import create_communities
 from src.entities.source_extract_params import SourceScanExtractParams, get_source_scan_extract_params
+from src.entities.source_extract_params import SourceScanExtractParams, get_source_scan_extract_params
 from src.extraction.llm_factory import is_configured_model
-from src.entities.user_credential import Neo4jCredentials, get_neo4j_credentials, get_neo4j_credentials_from_session
+from src.entities.user_credential import (
+    Neo4jCredentials,
+    ServerAccountNotAllowed,
+    get_neo4j_credentials,
+    get_neo4j_credentials_from_session,
+)
 from src.graphDB_dataAccess import graphDBdataAccess
 from src.graph_query import get_chunktext_results, get_graph_results, visualize_schema
 from src.logger import CustomLogger, configure_neo4j_notification_logging
@@ -61,7 +67,9 @@ logger = CustomLogger()
 configure_neo4j_notification_logging()
 CHUNK_DIR = os.path.join(os.path.dirname(__file__), "chunks")
 MERGED_DIR = os.path.join(os.path.dirname(__file__), "merged_files")
-ALLOWED_FRONTEND_ORIGINS = get_value_from_env("ALLOWED_FRONTEND_ORIGINS", "*", str).split(",")
+ALLOWED_FRONTEND_ORIGINS = [
+    o.strip() for o in get_value_from_env("ALLOWED_FRONTEND_ORIGINS", "", str).split(",") if o.strip()
+]
 
 def sanitize_filename(filename: str) -> str:
     """Sanitize a filename to prevent directory traversal."""
@@ -73,6 +81,14 @@ def sanitize_filename(filename: str) -> str:
     return filename
 
 
+def validate_safe_filename(filename: str) -> str:
+    """Reject empty names, null bytes, path separators, and traversal segments without stripping."""
+    cleaned = (filename or "").strip()
+    if not cleaned or "\x00" in cleaned or cleaned in (".", "..") or "/" in cleaned or "\\" in cleaned:
+        raise ValueError("Invalid file name")
+    return cleaned
+
+
 def sanitize_upload_id(upload_id: str) -> str:
     """Validate the per-upload-attempt id used to namespace chunk staging directories."""
     if not upload_id or not re.fullmatch(r"[A-Za-z0-9-]{1,100}", upload_id):
@@ -81,11 +97,10 @@ def sanitize_upload_id(upload_id: str) -> str:
 
 
 def validate_file_path(directory: str, filename: str) -> str:
-    """Validate that the file path is within the given directory."""
-    file_path = os.path.join(directory, filename)
-    abs_directory = os.path.abspath(directory)
-    abs_file_path = os.path.abspath(file_path)
-    if not abs_file_path.startswith(abs_directory):
+    """Validate that the file path is within the given directory using path-aware containment."""
+    abs_directory = os.path.realpath(directory)
+    abs_file_path = os.path.realpath(os.path.join(abs_directory, filename))
+    if os.path.commonpath([abs_directory, abs_file_path]) != abs_directory or abs_file_path == abs_directory:
         raise ValueError("Invalid file path")
     return abs_file_path
 
@@ -157,6 +172,14 @@ app.add_api_route("/health", health([healthy_condition, healthy]))
 @app.exception_handler(InvalidNeo4jURI)
 async def invalid_neo4j_uri_handler(request: Request, exc: InvalidNeo4jURI):
     """A rejected Neo4j URI returns the usual "Failed" envelope so the UI shows the reason."""
+    return JSONResponse(status_code=200, content=create_api_response(
+        "Failed", message="Neo4j connection not allowed", error=str(exc)))
+
+
+@app.exception_handler(ServerAccountNotAllowed)
+async def server_account_not_allowed_handler(request: Request, exc: ServerAccountNotAllowed):
+    """Return the usual {"status": "Failed", ...} envelope so the UI shows the reason."""
+    logging.warning("Refused password-less Neo4j connection to a host other than NEO4J_URI")
     return JSONResponse(status_code=200, content=create_api_response(
         "Failed", message="Neo4j connection not allowed", error=str(exc)))
 
@@ -267,7 +290,7 @@ async def extract_knowledge_graph_from_file(
             params.file_name = file_name
             merged_file_path = validate_file_path(MERGED_DIR, file_name)
         
-        auth_required = get_value_from_env("AUTHENTICATION_REQUIRED", False, bool)
+        auth_required = get_value_from_env("AUTHENTICATION_REQUIRED", True, bool)
         if auth_required:
             if not getattr(credentials, "email", None) or not getattr(credentials, "uri", None):
                 error_message = "Authentication required: Your session is missing required credentials. Please log in again to continue."
@@ -382,7 +405,7 @@ async def post_processing(credentials: Neo4jCredentials = Depends(get_neo4j_cred
     """Run post-processing tasks on the graph database."""
     try:
         graph = create_graph_database_connection(credentials)
-        auth_required = get_value_from_env("AUTHENTICATION_REQUIRED", False, bool)
+        auth_required = get_value_from_env("AUTHENTICATION_REQUIRED", True, bool)
         if auth_required:
             if not getattr(credentials, "email", None) or not getattr(credentials, "uri", None):
                 error_message = "Authentication required: Your session is missing required credentials. Please log in again to continue."
@@ -614,7 +637,7 @@ async def connect(credentials: Neo4jCredentials = Depends(get_neo4j_credentials)
     try:
         start = time.time()
         graph = create_graph_database_connection(credentials)
-        auth_required = get_value_from_env("AUTHENTICATION_REQUIRED", False, bool)
+        auth_required = get_value_from_env("AUTHENTICATION_REQUIRED", True, bool)
         if auth_required:
             if not getattr(credentials, "email", None) or not getattr(credentials, "uri", None):
                 error_message = "Authentication required: Your session is missing required credentials. Please log in to the application."
@@ -702,6 +725,10 @@ async def update_extract_status(
     credentials: Neo4jCredentials = Depends(get_neo4j_credentials_from_session)
 ):
     """Stream updates on extract status for a given file name."""
+    try:
+        file_name = validate_safe_filename(file_name)
+    except ValueError as exc:
+        return JSONResponse(status_code=400, content=create_api_response("Failed", message=str(exc), error=str(exc)))
     async def generate():
         status = ''
         
@@ -752,6 +779,12 @@ async def delete_document_and_entities(
     """Delete documents and their entities from the graph database."""
     try:
         start = time.time()
+        filename_list = [f.strip() for f in json.loads(filenames)]
+        source_types_list = [s.strip() for s in json.loads(source_types)]
+        for fn, st in zip(filename_list, source_types_list):
+            if st == "local file":
+                safe_fn = validate_safe_filename(fn)
+                validate_file_path(MERGED_DIR, safe_fn)
         graph = create_graph_database_connection(credentials)
         graphDb_data_Access = graphDBdataAccess(graph)
         files_list_size = await asyncio.to_thread(graphDb_data_Access.delete_file_from_graph, filenames, source_types, deleteEntities, MERGED_DIR, credentials.uri)
@@ -777,6 +810,7 @@ async def get_document_status(
 ):
     """Get the status of a document in the graph database."""
     try:
+        file_name = validate_safe_filename(file_name)
         graph = create_graph_database_connection(credentials)
         graphDb_data_Access = graphDBdataAccess(graph)
         result = graphDb_data_Access.get_current_status_document_node(file_name)
@@ -818,6 +852,10 @@ async def cancelled_job(
     """Cancel a running job for the given filenames and source types."""
     try:
         start = time.time()
+        if filenames and source_types:
+            for fn, st in zip(json.loads(filenames), json.loads(source_types)):
+                if str(st).strip() == "local file":
+                    validate_safe_filename(str(fn))
         graph = create_graph_database_connection(credentials)
         result = manually_cancelled_job(graph, filenames, source_types, MERGED_DIR, credentials.uri)
         end = time.time()
@@ -987,6 +1025,7 @@ async def retry_processing(
     """Set status to retry for a given file name and condition."""
     try:
         start = time.time()
+        file_name = validate_safe_filename(file_name)
         graph = create_graph_database_connection(credentials)
         # chunks = execute_graph_query(graph,QUERY_TO_GET_CHUNKS,params={"filename":file_name})
         end = time.time()

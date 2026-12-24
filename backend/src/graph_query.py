@@ -2,6 +2,7 @@ import logging
 from neo4j import time 
 from neo4j import GraphDatabase
 from src.shared.common_fn import get_value_from_env
+from src.entities.user_credential import _with_server_credentials
 import json
 
 from src.shared.constants import GRAPH_CHUNK_LIMIT,GRAPH_QUERY,CHUNK_TEXT_QUERY,COUNT_CHUNKS_QUERY,SCHEMA_VISUALIZATION_QUERY
@@ -14,24 +15,26 @@ def get_graphDB_driver(credentials):
     Neo4j.Driver: A driver object for interacting with the Neo4j database.
 
     """
+    uri, username, password, database = _with_server_credentials(
+        credentials.uri,
+        credentials.userName,
+        credentials.password,
+        getattr(credentials, 'database', None),
+    )
     try:
-        logging.info(f"Attempting to connect to the Neo4j database at {credentials.uri}")
-        # Prefer credentials values, fallback to env if missing
-        username = credentials.userName if credentials.userName is not None else get_value_from_env('NEO4J_USERNAME')
-        password = credentials.password if credentials.password is not None else get_value_from_env('NEO4J_PASSWORD')
-        database = credentials.database if hasattr(credentials, 'database') and credentials.database is not None else get_value_from_env('NEO4J_DATABASE')
+        logging.info(f"Attempting to connect to the Neo4j database at {uri}")
 
         enable_user_agent = get_value_from_env("ENABLE_USER_AGENT", "False", "bool")
         if enable_user_agent:
             driver = GraphDatabase.driver(
-                credentials.uri,
+                uri,
                 auth=(username, password),
                 database=database,
                 user_agent=get_value_from_env("USER_AGENT", "LLM-Graph-Builder")
             )
         else:
             driver = GraphDatabase.driver(
-                credentials.uri,
+                uri,
                 auth=(username, password),
                 database=database
             )

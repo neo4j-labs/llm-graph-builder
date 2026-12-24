@@ -408,12 +408,18 @@ class graphDBdataAccess:
         gcs_file_cache = get_value_from_env("GCS_FILE_CACHE","False","bool")
         
         for (file_name,source_type) in zip(filename_list, source_types_list):
-            merged_file_path = os.path.join(merged_dir, file_name)
             if source_type == 'local file' and gcs_file_cache:
                 BUCKET_UPLOAD_FILE = get_value_from_env('BUCKET_UPLOAD_FILE', default_value=None, data_type=str)
                 folder_name = create_gcs_bucket_folder_name_hashed(uri, file_name)
                 delete_file_from_gcs(BUCKET_UPLOAD_FILE,folder_name,file_name)
-            else:
+            elif source_type == 'local file':
+                abs_merged_dir = os.path.realpath(merged_dir)
+                merged_file_path = os.path.realpath(os.path.join(abs_merged_dir, file_name))
+                if (
+                    os.path.commonpath([abs_merged_dir, merged_file_path]) != abs_merged_dir
+                    or merged_file_path == abs_merged_dir
+                ):
+                    raise ValueError(f"Invalid file path for deletion: {file_name}")
                 logging.info(f'Deleted File Path: {merged_file_path} and Deleted File Name : {file_name}')
                 delete_uploaded_local_file(merged_file_path,file_name)
                 

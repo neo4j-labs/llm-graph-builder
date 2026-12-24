@@ -292,3 +292,74 @@ def test_session_middleware_removed(score_module):
 def test_requirements_do_not_shadow_stdlib_asyncio():
     reqs = (Path(__file__).resolve().parents[1] / "requirements.txt").read_text().splitlines()
     assert not any(line.strip().lower().startswith("asyncio") for line in reqs)
+
+
+# --- server account binding, path validation, GCS, SSE auth -----------------------
+
+def test_server_account_not_allowed_for_other_host(monkeypatch):
+    from src.entities.user_credential import ServerAccountNotAllowed, _with_server_credentials
+
+    monkeypatch.setenv("NEO4J_URI", "neo4j+s://server.example.com:7687")
+    monkeypatch.setenv("NEO4J_USERNAME", "neo4j")
+    monkeypatch.setenv("NEO4J_PASSWORD", "server-secret")
+
+    with pytest.raises(ServerAccountNotAllowed):
+        _with_server_credentials("neo4j+s://attacker.example.com:7687", "neo4j", None, "neo4j")
+
+    uri, user, pw, db = _with_server_credentials("neo4j+s://server.example.com:7687", None, None, None)
+    assert uri == "neo4j+s://server.example.com:7687"
+    assert user == "neo4j"
+    assert pw == "server-secret"
+
+
+def test_get_graphdb_driver_refuses_server_password_for_other_host(monkeypatch):
+    from src.entities.user_credential import Neo4jCredentials, ServerAccountNotAllowed
+    from src.graph_query import get_graphDB_driver
+
+    monkeypatch.setenv("NEO4J_URI", "neo4j+s://server.example.com:7687")
+    monkeypatch.setenv("NEO4J_PASSWORD", "server-secret")
+
+    creds = Neo4jCredentials(uri="neo4j+s://attacker.example.com:7687", userName="neo4j", password=None)
+    with pytest.raises(ServerAccountNotAllowed):
+        get_graphDB_driver(creds)
+
+
+def test_validate_file_path_rejects_sibling_prefix(tmp_path, score_module):
+    base_dir = tmp_path / "merged_files"
+    base_dir.mkdir()
+    sibling_dir = tmp_path / "merged_files_evil"
+    sibling_dir.mkdir()
+    (sibling_dir / "secret.txt").write_text("x")
+
+    with pytest.raises(ValueError, match="Invalid file path"):
+        score_module.validate_file_path(str(base_dir), "../merged_files_evil/secret.txt")
+
+
+def test_delete_rejects_traversal_filename(client, creds, fake_graph, score_module):
+    data = {
+        **creds,
+        "filenames": '["../secret.txt"]',
+        "source_types": '["local file"]',
+        "deleteEntities": "true",
+    }
+    body = client.post("/delete_document_and_entities", data=data).json()
+    assert body["status"] == "Failed"
+
+
+def test_gcs_requires_user_token():
+    from src.document_sources.gcs_bucket import get_documents_from_gcs, get_documents_from_upload_cache
+    from src.shared.llm_graph_builder_exception import LLMGraphBuilderException
+
+    with pytest.raises(LLMGraphBuilderException, match="Google access token"):
+        get_documents_from_gcs("proj", "bucket", "", "file.pdf", access_token=None)
+
+    with pytest.raises(LLMGraphBuilderException, match="Invalid upload cache folder"):
+        get_documents_from_upload_cache("proj", "bucket", "not-a-sha1", "file.pdf")
+
+
+def test_sse_rejects_query_string_access_token(client, monkeypatch):
+    monkeypatch.setenv("AUTHENTICATION_REQUIRED", "true")
+    monkeypatch.setenv("AUTH0_DOMAIN", "tenant.auth0.com")
+    resp = client.get("/update_extract_status/a.txt?access_token=should-not-work")
+    assert resp.status_code == 401
+
