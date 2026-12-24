@@ -40,6 +40,11 @@ def _env_key(model: str) -> str:
     return "LLM_MODEL_CONFIG_" + model.upper().replace(".", "_").strip()
 
 
+def is_configured_model(model: Any) -> bool:
+    """True when `model` is a non-empty name with an LLM_MODEL_CONFIG_* entry."""
+    return isinstance(model, str) and bool(model.strip()) and bool((os.getenv(_env_key(model)) or "").strip())
+
+
 def _parts(value: str, n: int, key: str, fmt: str) -> list[str]:
     parts = [p.strip() for p in value.split(",")]
     if len(parts) != n:
@@ -57,7 +62,8 @@ def get_graphrag_llm(model: str) -> GraphragLLM:
     key = _env_key(model)
     value = get_value_from_env(key)
     if not value:
-        raise ValueError(f"Environment variable '{key}' is not defined as per format or missing")
+        logging.warning("No configuration for model key %s", key)
+        raise ValueError("Unsupported model")
     upper = key.upper()
 
     if "DIFFBOT" in upper:

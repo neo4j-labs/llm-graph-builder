@@ -1,0 +1,27 @@
+# Not uploaded by `gcloud run deploy --source` (mirrors .dockerignore)
+.gcloudignore
+.git
+.env
+.env.*
+.session_secret
+*.pem
+*.key
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+google-cloud-sdk/
+google-cloud-cli-*.tar.gz
+*.log
+chunks/
+merged_files/
+local_model/
+tests/
+scripts/
+Performance_test.py
+locustperf.py
+requirements-dev.txt
+pytest.ini
+ruff.toml

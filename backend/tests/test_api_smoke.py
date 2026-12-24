@@ -6,6 +6,8 @@ so these tests lock in routing, form parsing, credential decoding and the
 """
 import json
 
+import pytest
+
 from tests.conftest import TEST_MODEL, TEST_PASSWORD
 
 
@@ -167,6 +169,45 @@ class _CountingDataAccess:
                             "nodeCount": 6, "relationshipCount": 4}}
 
 
+_EXTRACT_FIELDS = {"token_chunk_size": "200", "chunk_overlap": "20", "chunks_to_combine": "1",
+                   "embedding_provider": "sentence-transformer", "embedding_model": "all-MiniLM-L6-v2"}
+
+
+@pytest.mark.parametrize("drop", ["token_chunk_size", "chunk_overlap", "chunks_to_combine",
+                                  "embedding_provider", "embedding_model"])
+def test_extract_requires_processing_fields(client, creds, fake_graph, monkeypatch, score_module, drop):
+    monkeypatch.setattr(score_module, "is_configured_model", lambda model: True)
+    data = {**creds, **_EXTRACT_FIELDS, "model": TEST_MODEL, "source_type": "local file", "file_name": "a.txt"}
+    data.pop(drop)
+    body = client.post("/extract", data=data).json()
+    assert body["status"] == "Failed" and drop in body["error"]
+    assert fake_graph == []  # refused before connecting to Neo4j
+
+
+def test_extract_refuses_unknown_model(client, creds, fake_graph, monkeypatch):
+    monkeypatch.delenv("LLM_MODEL_CONFIG_NOT_A_MODEL", raising=False)
+    data = {**creds, **_EXTRACT_FIELDS, "model": "not_a_model", "source_type": "local file", "file_name": "a.txt"}
+    body = client.post("/extract", data=data).json()
+    assert body["status"] == "Failed" and body["error"] == "Unsupported model"
+    assert fake_graph == []
+
+
+def test_is_configured_model(monkeypatch):
+    from src.extraction.llm_factory import is_configured_model
+    monkeypatch.setenv("LLM_MODEL_CONFIG_OPENAI_GPT_X", "gpt-x,key")
+    monkeypatch.setenv("LLM_MODEL_CONFIG_EMPTY_ONE", "")
+    assert is_configured_model("openai_gpt_x") and is_configured_model("openai.gpt.x".replace(".", "_"))
+    assert not any(is_configured_model(m) for m in ("empty_one", "q50309_oracle_probe", "", None, "  "))
+
+
+def test_get_llm_error_does_not_name_the_setting(monkeypatch):
+    from src.llm import get_llm
+    from src.shared.llm_graph_builder_exception import LLMGraphBuilderException
+    monkeypatch.delenv("LLM_MODEL_CONFIG_NOT_A_MODEL", raising=False)
+    with pytest.raises(LLMGraphBuilderException, match="^Unsupported model$"):
+        get_llm("not_a_model")
+
+
 def test_extract_local_file_routes_and_merges_counts(client, creds, fake_graph, monkeypatch, score_module):
     seen = {}
 
@@ -178,7 +219,8 @@ def test_extract_local_file_routes_and_merges_counts(client, creds, fake_graph, 
 
     monkeypatch.setattr(score_module, "graphDBdataAccess", _CountingDataAccess)
     monkeypatch.setattr(score_module, "extract_graph_from_file_local_file", fake_extract)
-    data = {**creds, "model": TEST_MODEL, "source_type": "local file", "file_name": "hello.txt",
+    monkeypatch.setattr(score_module, "is_configured_model", lambda model: model == TEST_MODEL)
+    data = {**creds, **_EXTRACT_FIELDS, "model": TEST_MODEL, "source_type": "local file", "file_name": "hello.txt",
             "additional_instructions": "Focus on people"}
     body = client.post("/extract", data=data).json()
     _assert_envelope(body)

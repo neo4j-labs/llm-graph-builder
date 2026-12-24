@@ -100,8 +100,9 @@ def test_factory_caches_per_model(monkeypatch):
 
 def test_factory_errors(monkeypatch):
     monkeypatch.delenv("LLM_MODEL_CONFIG_OPENAI_MISSING", raising=False)
-    with pytest.raises(ValueError, match="not defined"):
+    with pytest.raises(ValueError, match="Unsupported model") as exc:
         llm_factory.get_graphrag_llm("openai_missing")
+    assert "LLM_MODEL_CONFIG" not in str(exc.value)
     monkeypatch.setenv("LLM_MODEL_CONFIG_OPENAI_BAD", "only-one-part")
     with pytest.raises(ValueError, match="model,api_key"):
         llm_factory.get_graphrag_llm("openai_bad")

@@ -27,6 +27,7 @@ from src.auth_middleware import BearerAuthMiddleware
 from src.chunkid_entities import get_entities_from_chunkids
 from src.communities import create_communities
 from src.entities.source_extract_params import SourceScanExtractParams, get_source_scan_extract_params
+from src.extraction.llm_factory import is_configured_model
 from src.entities.user_credential import Neo4jCredentials, get_neo4j_credentials, get_neo4j_credentials_from_session
 from src.graphDB_dataAccess import graphDBdataAccess
 from src.graph_query import get_chunktext_results, get_graph_results, visualize_schema
@@ -250,6 +251,12 @@ async def extract_knowledge_graph_from_file(
     params: SourceScanExtractParams = Depends(get_source_scan_extract_params)
 ):
     """Extract a knowledge graph from a file or URL source."""
+    missing = [name for name in ("token_chunk_size", "chunk_overlap", "chunks_to_combine",
+                                 "embedding_provider", "embedding_model") if getattr(params, name) in (None, "")]
+    if missing:
+        return create_api_response('Failed', message='Invalid request', error=f"Missing required fields: {', '.join(missing)}")
+    if not is_configured_model(params.model):
+        return create_api_response('Failed', message='Invalid request', error='Unsupported model')
     try:
         start_time = time.time()
         graph = create_graph_database_connection(credentials)
