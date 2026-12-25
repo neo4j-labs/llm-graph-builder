@@ -32,6 +32,8 @@ from src.llm import get_graph_from_llm
 from src.extraction import GRAPHRAG, extraction_engine
 from src.extraction.extractor import extract_graph as graphrag_extract_graph
 from src.extraction.writer import write_extraction as graphrag_write_extraction
+from src.schema_store.model import for_extraction as schema_for_extraction
+from src.schema_store.store import get_schema as get_saved_schema
 from src.make_relationships import (
     create_chunk_embeddings, create_chunk_vector_index, create_relation_between_chunks,
     execute_graph_query, merge_relationship_between_chunk_and_entites
@@ -459,6 +461,7 @@ async def processing_source(credentials, params, pages, merged_file_path=None, i
   logging.info(f'Time taken database connection: {elapsed_create_connection:.2f} seconds')
   uri_latency["create_connection"] = f'{elapsed_create_connection:.2f}'
   graphDb_data_Access = graphDBdataAccess(graph)
+  allowed_nodes, allowed_relationship, typed_schema = resolve_extraction_schema(graph, params)
   create_chunk_vector_index(graph, params.embedding_provider,params.embedding_model)
   start_get_chunkId_chunkDoc_list = time.time()
   total_chunks, chunkId_chunkDoc_list = get_chunkId_chunkDoc_list(graph, params.file_name, pages, params.token_chunk_size, params.chunk_overlap, params.retry_condition, credentials.email)
@@ -530,7 +533,7 @@ async def processing_source(credentials, params, pages, merged_file_path=None, i
           break
         else:
           processing_chunks_start_time = time.time()
-          node_count,rel_count,latency_processed_chunk,token_usage = await processing_chunks(selected_chunks,graph,credentials,params.file_name,params.model,params.allowedNodes,params.allowedRelationship,params.chunks_to_combine,node_count, rel_count, params.additional_instructions, params.embedding_provider, params.embedding_model)
+          node_count,rel_count,latency_processed_chunk,token_usage = await processing_chunks(selected_chunks,graph,credentials,params.file_name,params.model,allowed_nodes,allowed_relationship,params.chunks_to_combine,node_count, rel_count, params.additional_instructions, params.embedding_provider, params.embedding_model, typed_schema=typed_schema)
           logging.info("Token used in processing chunks: %s", token_usage)
           tokens_per_file += token_usage
           logging.info("Total token used per file: %s", tokens_per_file)
@@ -631,7 +634,28 @@ async def processing_source(credentials, params, pages, merged_file_path=None, i
     logging.error(error_message)
     raise LLMGraphBuilderException(error_message)
 
-async def processing_chunks(chunkId_chunkDoc_list,graph,credentials,file_name,model,allowedNodes,allowedRelationship, chunks_to_combine, node_count, rel_count, additional_instructions, embedding_provider, embedding_model):
+def resolve_extraction_schema(graph, params):
+  """(allowedNodes, allowedRelationship, typed GraphSchema or None) for this extraction.
+
+  Schemas are a graphrag-engine feature. The langchain engine (and Diffbot) always extracts without
+  one: allowedNodes / allowedRelationship / schema_name are ignored there.
+  With graphrag and a saved schema (schema_name), the typed schema is used and the Document records
+  which version built it; without schema_name the legacy allowed lists still work (API callers).
+  """
+  if extraction_engine(params.model) != GRAPHRAG:
+    if params.schema_name or params.allowedNodes or params.allowedRelationship:
+      logging.info("Schema ignored: the langchain engine extracts without a schema")
+    return "", "", None
+  if not params.schema_name:
+    return params.allowedNodes, params.allowedRelationship, None
+  saved = get_saved_schema(graph, params.schema_name, params.schema_version)
+  graph.query("""MATCH (d:Document {fileName: $file_name})
+                 SET d.schemaName = $name, d.schemaVersion = $version""",
+              {"file_name": params.file_name, "name": saved.name, "version": saved.version})
+  logging.info(f"Extracting with saved schema '{saved.name}' v{saved.version}")
+  return None, None, schema_for_extraction(saved.graph_schema)
+
+async def processing_chunks(chunkId_chunkDoc_list,graph,credentials,file_name,model,allowedNodes,allowedRelationship, chunks_to_combine, node_count, rel_count, additional_instructions, embedding_provider, embedding_model, typed_schema=None):
   #create vector index and update chunk node with embedding
   latency_processing_chunk = {}
   if graph is not None:
@@ -652,7 +676,7 @@ async def processing_chunks(chunkId_chunkDoc_list,graph,credentials,file_name,mo
   if extraction_engine(model) == GRAPHRAG:
     # EXTRACTION_ENGINE=graphrag: neo4j-graphrag extractor + own MERGE writer (entities, relationships, HAS_ENTITY)
     extraction = await graphrag_extract_graph(model, chunkId_chunkDoc_list, allowedNodes, allowedRelationship,
-                                              chunks_to_combine, additional_instructions)
+                                              chunks_to_combine, additional_instructions, schema=typed_schema)
     token_usage = extraction.token_usage
     elapsed_entity_extraction = time.time() - start_entity_extraction
     logging.info(f'Time taken to extract entities (graphrag): {elapsed_entity_extraction:.2f} seconds')
@@ -886,7 +910,7 @@ def get_labels_and_relationtypes(credentials):
   Returns:
       dict: A dictionary containing a list of distinct triplets (label1-relation-label2).
   """
-  excluded_labels = {'Document', 'Chunk', '_Bloom_Perspective_', '__Community__', '__Entity__', 'Session', 'Message'}
+  excluded_labels = {'Document', 'Chunk', '_Bloom_Perspective_', '__Community__', '__Entity__', 'Session', 'Message', '__Schema__'}
   excluded_relationships = {
        'NEXT_CHUNK', '_Bloom_Perspective_', 'FIRST_CHUNK',
        'SIMILAR', 'IN_COMMUNITY', 'PARENT_COMMUNITY', 'NEXT', 'LAST_MESSAGE'

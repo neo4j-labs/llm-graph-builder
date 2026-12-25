@@ -253,7 +253,8 @@ def visualize_schema(credentials):
        logging.info("Starting visualizing graph schema")
        driver = get_graphDB_driver(credentials)  
        records, summary, keys = driver.execute_query(SCHEMA_VISUALIZATION_QUERY)
-       nodes = records[0].get("nodes", [])
+       # Saved schemas (__Schema__ nodes) are app data, not part of the graph's schema.
+       nodes = [n for n in records[0].get("nodes", []) if "__Schema__" not in (n.get("labels") or [])]
        relationships = records[0].get("relationships", [])
        result = {"nodes": nodes, "relationships": relationships}
        return result

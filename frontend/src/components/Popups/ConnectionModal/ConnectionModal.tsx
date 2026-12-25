@@ -9,8 +9,6 @@ import { ConnectionModalProps, Message, UserCredentials } from '../../../types';
 import VectorIndexMisMatchAlert from './VectorIndexMisMatchAlert';
 import { useAuth0 } from '@auth0/auth0-react';
 import { createDefaultFormData } from '../../../API/Index';
-import { getNodeLabelsAndRelTypesFromText } from '../../../services/SchemaFromTextAPI';
-import { useFileContext } from '../../../context/UsersFiles';
 import { fetchEmbeddingModelAPI } from '../../../services/FetchEmbeddingModel';
 import { getEmbeddingConfig, setEmbeddingConfig } from '../../../utils/EmbeddingConfigUtils';
 import { saveConnection } from '../../../utils/credentialStorage';
@@ -53,6 +51,7 @@ export default function ConnectionModal({
     setUserCredentials,
     userCredentials,
     setGdsActive,
+    setExtractionEngine,
     setIsReadOnlyUser,
     errorMessage,
     setIsGCSActive,
@@ -62,7 +61,6 @@ export default function ConnectionModal({
   const [searchParams, setSearchParams] = useSearchParams();
   const [userDbVectorIndex, setUserDbVectorIndex] = useState<number | undefined>(initialuserdbvectorindex ?? undefined);
   const [vectorIndexLoading, setVectorIndexLoading] = useState<boolean>(false);
-  const { model } = useFileContext();
   const connectRef = useRef<HTMLButtonElement>(null);
   const uriRef = useRef<HTMLInputElement>(null);
   const databaseRef = useRef<HTMLInputElement>(null);
@@ -268,22 +266,10 @@ export default function ConnectionModal({
         const isgdsActive = response.data.data.gds_status;
         const isReadOnlyUser = !response.data.data.write_access;
         const isGCSActive = response.data.data.gcs_file_cache === 'True';
+        const extractionEngine = response.data.data.extraction_engine ?? '';
         const chunksTobeProcess = Number(response.data.data.chunk_to_be_created);
-        const existingRels = JSON.parse(localStorage.getItem('selectedRelationshipLabels') ?? 'null');
-        const existingNodes = JSON.parse(localStorage.getItem('selectedNodeLabels') ?? 'null');
-        const pattern = /^[^,]+,[^,]+,[^,]+$/;
-        if (existingRels && existingRels.selectedOptions.length) {
-          if (!pattern.test(existingRels.selectedOptions[0].value)) {
-            const response = await getNodeLabelsAndRelTypesFromText(
-              model,
-              JSON.stringify({ nodes: existingNodes.selectedOptions, rels: existingRels.selectedOptions }),
-              false,
-              true
-            );
-            console.log(response);
-          }
-        }
         setIsGCSActive(isGCSActive);
+        setExtractionEngine(extractionEngine);
         setGdsActive(isgdsActive);
         setIsReadOnlyUser(isReadOnlyUser);
 
@@ -296,6 +282,7 @@ export default function ConnectionModal({
           isgdsActive,
           isReadOnlyUser,
           isGCSActive,
+          extractionEngine,
           chunksTobeProcess,
           email: user?.email ?? '',
           connection: 'connectAPI',

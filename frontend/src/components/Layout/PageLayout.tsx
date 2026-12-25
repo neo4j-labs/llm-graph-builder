@@ -5,11 +5,9 @@ import DrawerChatbot from './DrawerChatbot';
 import Content from '../Content';
 import { clearChatAPI, getChatHistoryAPI } from '../../services/QnaAPI';
 import { useCredentials } from '../../context/UserCredentials';
-import { connectionState, Messages, OptionType } from '../../types';
+import { connectionState, Messages } from '../../types';
 import { useMessageContext } from '../../context/UserMessages';
 import { useMediaQuery, Spotlight, SpotlightTour, useSpotlightContext } from '@neo4j-ndl/react';
-import { useFileContext } from '../../context/UsersFiles';
-import SchemaFromTextDialog from '../../components/Popups/GraphEnhancementDialog/EnitityExtraction/SchemaFromTextDialog';
 import useSpeechSynthesis from '../../hooks/useSpeech';
 import FallBackDialog from '../UI/FallBackDialog';
 import { envConnectionAPI } from '../../services/ConnectAPI';
@@ -19,17 +17,9 @@ import { useAuth0 } from '@auth0/auth0-react';
 import { showErrorToast } from '../../utils/Toasts';
 import { APP_SOURCES } from '../../utils/Constants';
 import { createDefaultFormData } from '../../API/Index';
-import LoadDBSchemaDialog from '../Popups/GraphEnhancementDialog/EnitityExtraction/LoadExistingSchema';
-import PredefinedSchemaDialog from '../Popups/GraphEnhancementDialog/EnitityExtraction/PredefinedSchemaDialog';
 import { SKIP_AUTH } from '../../utils/Constants';
 import { useNavigate } from 'react-router';
-import {
-  convertChatHistoryToMessages,
-  deduplicateByFullPattern,
-  deduplicateNodeByValue,
-  fetchAndStoreEmbeddingSettings,
-} from '../../utils/Utils';
-import DataImporterSchemaDialog from '../Popups/GraphEnhancementDialog/EnitityExtraction/DataImporter';
+import { convertChatHistoryToMessages, fetchAndStoreEmbeddingSettings } from '../../utils/Utils';
 import { getStoredPassword } from '../../utils/credentialStorage';
 
 const loadChatHistory = async (setMessages: Dispatch<SetStateAction<Messages[]>>) => {
@@ -191,35 +181,8 @@ const PageLayout: React.FC = () => {
     setShowDisconnectButton,
     showDisconnectButton,
     setIsGCSActive,
+    setExtractionEngine,
   } = useCredentials();
-  const {
-    setShowTextFromSchemaDialog,
-    showTextFromSchemaDialog,
-    setSchemaTextPattern,
-    schemaLoadDialog,
-    setSchemaLoadDialog,
-    setPredefinedSchemaDialog,
-    setDbPattern,
-    setSchemaValNodes,
-    predefinedSchemaDialog,
-    setSchemaValRels,
-    setDbNodes,
-    setDbRels,
-    setPreDefinedNodes,
-    setPreDefinedRels,
-    setPreDefinedPattern,
-    allPatterns,
-    selectedNodes,
-    selectedRels,
-    dataImporterSchemaDialog,
-    setDataImporterSchemaDialog,
-    setImporterPattern,
-    setImporterNodes,
-    setImporterRels,
-    setSourceOptions,
-    setTargetOptions,
-    setTypeOptions,
-  } = useFileContext();
   const navigate = useNavigate();
   const { user, isAuthenticated, isLoading: isAuthLoading } = useAuth0();
 
@@ -275,18 +238,6 @@ const PageLayout: React.FC = () => {
   const { messages, setClearHistoryData, clearHistoryData, setMessages, setIsDeleteChatLoading } = useMessageContext();
   const isFirstTimeUser = useMemo(() => localStorage.getItem('neo4j.connection') === null, []);
 
-  const [combinedPatternsVal, setCombinedPatternsVal] = useState<string[]>([]);
-  const [combinedNodesVal, setCombinedNodesVal] = useState<OptionType[]>([]);
-  const [combinedRelsVal, setCombinedRelsVal] = useState<OptionType[]>([]);
-
-  useEffect(() => {
-    if (allPatterns.length > 0 && selectedNodes.length > 0 && selectedRels.length > 0) {
-      setCombinedPatternsVal(allPatterns);
-      setCombinedNodesVal(selectedNodes as OptionType[]);
-      setCombinedRelsVal(selectedRels as OptionType[]);
-    }
-  }, [allPatterns, selectedNodes, selectedRels]);
-
   useEffect(() => {
     // Wait until Auth0 has restored the session (refresh / new tab) so startup calls
     // carry a valid bearer token and this effect does not run twice per page load.
@@ -339,6 +290,7 @@ const PageLayout: React.FC = () => {
             database: connectionData.data.database,
           };
           setIsGCSActive(credentials.isGCSActive);
+          setExtractionEngine(connectionData.data.extraction_engine ?? '');
           setUserCredentials(credentials);
           createDefaultFormData({ uri: credentials.uri, email: credentials.email ?? '' });
           setGdsActive(credentials.isgdsActive);
@@ -369,6 +321,7 @@ const PageLayout: React.FC = () => {
               email: credentials.email,
             });
             setIsGCSActive(credentials.isGCSActive);
+            setExtractionEngine(credentials.extractionEngine ?? '');
             setGdsActive(credentials.isgdsActive);
             setConnectionStatus(hasPassword && credentials.connection === 'connectAPI');
             if (credentials.isReadonlyUser !== undefined) {
@@ -452,173 +405,6 @@ const PageLayout: React.FC = () => {
     }
   }, []);
 
-  const handleApplyPatternsFromText = useCallback(
-    (
-      newPatterns: string[],
-      nodes: OptionType[],
-      rels: OptionType[],
-      updatedSource: OptionType[],
-      updatedTarget: OptionType[],
-      updatedType: OptionType[]
-    ) => {
-      setSchemaTextPattern((prevPatterns: string[]) => {
-        const uniquePatterns = Array.from(new Set([...newPatterns, ...prevPatterns]));
-        return uniquePatterns;
-      });
-      setCombinedPatternsVal((prevPatterns: string[]) => {
-        const uniquePatterns = Array.from(new Set([...newPatterns, ...prevPatterns]));
-        return uniquePatterns;
-      });
-      setShowTextFromSchemaDialog({
-        triggeredFrom: 'schematextApply',
-        show: true,
-      });
-      setSchemaValNodes(nodes);
-      setCombinedNodesVal((prevNodes: OptionType[]) => {
-        const combined = [...nodes, ...prevNodes];
-        return deduplicateNodeByValue(combined);
-      });
-      setSchemaValRels(rels);
-      setCombinedRelsVal((prevRels: OptionType[]) => {
-        const combined = [...rels, ...prevRels];
-        return deduplicateByFullPattern(combined);
-      });
-      setSourceOptions((prev) => [...prev, ...updatedSource]);
-      setTargetOptions((prev) => [...prev, ...updatedTarget]);
-      setTypeOptions((prev) => [...prev, ...updatedType]);
-    },
-    []
-  );
-
-  const handleDbApply = useCallback(
-    (
-      newPatterns: string[],
-      nodes: OptionType[],
-      rels: OptionType[],
-      updatedSource: OptionType[],
-      updatedTarget: OptionType[],
-      updatedType: OptionType[]
-    ) => {
-      setDbPattern((prevPatterns: string[]) => {
-        const uniquePatterns = Array.from(new Set([...newPatterns, ...prevPatterns]));
-        return uniquePatterns;
-      });
-      setCombinedPatternsVal((prevPatterns: string[]) => {
-        const uniquePatterns = Array.from(new Set([...newPatterns, ...prevPatterns]));
-        return uniquePatterns;
-      });
-      setSchemaLoadDialog({
-        triggeredFrom: 'loadExistingSchemaApply',
-        show: true,
-      });
-      setDbNodes(nodes);
-      setCombinedNodesVal((prevNodes: OptionType[]) => {
-        const combined = [...nodes, ...prevNodes];
-        return deduplicateNodeByValue(combined);
-      });
-      setDbRels(rels);
-      setCombinedRelsVal((prevRels: OptionType[]) => {
-        const combined = [...rels, ...prevRels];
-        return deduplicateByFullPattern(combined);
-      });
-      setSourceOptions((prev) => [...prev, ...updatedSource]);
-      setTargetOptions((prev) => [...prev, ...updatedTarget]);
-      setTypeOptions((prev) => [...prev, ...updatedType]);
-    },
-    []
-  );
-  const handlePredinedApply = useCallback(
-    (
-      newPatterns: string[],
-      nodes: OptionType[],
-      rels: OptionType[],
-      updatedSource: OptionType[],
-      updatedTarget: OptionType[],
-      updatedType: OptionType[]
-    ) => {
-      setPreDefinedPattern((prevPatterns: string[]) => {
-        const uniquePatterns = Array.from(new Set([...newPatterns, ...prevPatterns]));
-        return uniquePatterns;
-      });
-      setCombinedPatternsVal((prevPatterns: string[]) => {
-        const uniquePatterns = Array.from(new Set([...newPatterns, ...prevPatterns]));
-        return uniquePatterns;
-      });
-      setPredefinedSchemaDialog({
-        triggeredFrom: 'predefinedSchemaApply',
-        show: true,
-      });
-      setPreDefinedNodes(nodes);
-      setCombinedNodesVal((prevNodes: OptionType[]) => {
-        const combined = [...nodes, ...prevNodes];
-        return deduplicateNodeByValue(combined);
-      });
-      setPreDefinedRels(rels);
-      setCombinedRelsVal((prevRels: OptionType[]) => {
-        const combined = [...rels, ...prevRels];
-        return deduplicateByFullPattern(combined);
-      });
-      setSourceOptions((prev) => [...prev, ...updatedSource]);
-      setTargetOptions((prev) => [...prev, ...updatedTarget]);
-      setTypeOptions((prev) => [...prev, ...updatedType]);
-    },
-    []
-  );
-
-  const handleImporterApply = useCallback(
-    (
-      newPatterns: string[],
-      nodes: OptionType[],
-      rels: OptionType[],
-      updatedSource: OptionType[],
-      updatedTarget: OptionType[],
-      updatedType: OptionType[]
-    ) => {
-      setImporterPattern((prevPatterns: string[]) => {
-        const uniquePatterns = Array.from(new Set([...newPatterns, ...prevPatterns]));
-        return uniquePatterns;
-      });
-      setCombinedPatternsVal((prevPatterns: string[]) => {
-        const uniquePatterns = Array.from(new Set([...newPatterns, ...prevPatterns]));
-        return uniquePatterns;
-      });
-      setDataImporterSchemaDialog({
-        triggeredFrom: 'importerSchemaApply',
-        show: true,
-      });
-      setImporterNodes(nodes);
-      setCombinedNodesVal((prevNodes: OptionType[]) => {
-        const combined = [...nodes, ...prevNodes];
-        return deduplicateNodeByValue(combined);
-      });
-      setImporterRels(rels);
-      setCombinedRelsVal((prevRels: OptionType[]) => {
-        const combined = [...rels, ...prevRels];
-        return deduplicateByFullPattern(combined);
-      });
-      setSourceOptions((prev) => [...prev, ...updatedSource]);
-      setTargetOptions((prev) => [...prev, ...updatedTarget]);
-      setTypeOptions((prev) => [...prev, ...updatedType]);
-    },
-    []
-  );
-
-  const openPredefinedSchema = useCallback(() => {
-    setPredefinedSchemaDialog({ triggeredFrom: 'predefinedDialog', show: true });
-  }, []);
-
-  const openLoadSchema = useCallback(() => {
-    setSchemaLoadDialog({ triggeredFrom: 'loadDialog', show: true });
-  }, []);
-
-  const openTextSchema = useCallback(() => {
-    setShowTextFromSchemaDialog({ triggeredFrom: 'schemadialog', show: true });
-  }, []);
-
-  const openDataImporterSchema = useCallback(() => {
-    setDataImporterSchemaDialog({ triggeredFrom: 'schemadialog', show: true });
-  }, []);
-
   const openChatBot = useCallback(() => setShowChatBot(true), []);
 
   return (
@@ -665,62 +451,6 @@ const PageLayout: React.FC = () => {
           chunksExistsWithDifferentEmbedding={openConnection.chunksExistsWithDifferentDimension}
         />
       </Suspense>
-      <SchemaFromTextDialog
-        open={showTextFromSchemaDialog.show}
-        onClose={() => {
-          setShowTextFromSchemaDialog({ triggeredFrom: '', show: false });
-          switch (showTextFromSchemaDialog.triggeredFrom) {
-            case 'enhancementtab':
-              toggleEnhancementDialog();
-              break;
-            default:
-              break;
-          }
-        }}
-        onApply={handleApplyPatternsFromText}
-      ></SchemaFromTextDialog>
-      <LoadDBSchemaDialog
-        open={schemaLoadDialog.show}
-        onClose={() => {
-          setSchemaLoadDialog({ triggeredFrom: '', show: false });
-          switch (schemaLoadDialog.triggeredFrom) {
-            case 'enhancementtab':
-              toggleEnhancementDialog();
-              break;
-            default:
-              break;
-          }
-        }}
-        onApply={handleDbApply}
-      />
-      <PredefinedSchemaDialog
-        open={predefinedSchemaDialog.show}
-        onClose={() => {
-          setPredefinedSchemaDialog({ triggeredFrom: '', show: false });
-          switch (predefinedSchemaDialog.triggeredFrom) {
-            case 'enhancementtab':
-              toggleEnhancementDialog();
-              break;
-            default:
-              break;
-          }
-        }}
-        onApply={handlePredinedApply}
-      ></PredefinedSchemaDialog>
-      <DataImporterSchemaDialog
-        open={dataImporterSchemaDialog.show}
-        onClose={() => {
-          setDataImporterSchemaDialog({ triggeredFrom: '', show: false });
-          switch (dataImporterSchemaDialog.triggeredFrom) {
-            case 'enhancementtab':
-              toggleEnhancementDialog();
-              break;
-            default:
-              break;
-          }
-        }}
-        onApply={handleImporterApply}
-      ></DataImporterSchemaDialog>
       {isLargeDesktop ? (
         <div
           className={`layout-wrapper ${!isLeftExpanded ? 'drawerdropzoneclosed' : ''} ${
@@ -749,21 +479,11 @@ const PageLayout: React.FC = () => {
           <Content
             openChatBot={openChatBot}
             showChatBot={showChatBot}
-            openTextSchema={openTextSchema}
-            openLoadSchema={openLoadSchema}
-            openPredefinedSchema={openPredefinedSchema}
-            openDataImporterSchema={openDataImporterSchema}
             showEnhancementDialog={showEnhancementDialog}
             toggleEnhancementDialog={toggleEnhancementDialog}
             setOpenConnection={setOpenConnection}
             showDisconnectButton={showDisconnectButton}
             connectionStatus={connectionStatus}
-            combinedPatterns={combinedPatternsVal}
-            setCombinedPatterns={setCombinedPatternsVal}
-            combinedNodes={combinedNodesVal}
-            setCombinedNodes={setCombinedNodesVal}
-            combinedRels={combinedRelsVal}
-            setCombinedRels={setCombinedRelsVal}
           />
           {isRightExpanded && (
             <DrawerChatbot
@@ -824,21 +544,11 @@ const PageLayout: React.FC = () => {
             <Content
               openChatBot={openChatBot}
               showChatBot={showChatBot}
-              openTextSchema={openTextSchema}
-              openLoadSchema={openLoadSchema}
-              openPredefinedSchema={openPredefinedSchema}
-              openDataImporterSchema={openDataImporterSchema}
               showEnhancementDialog={showEnhancementDialog}
               toggleEnhancementDialog={toggleEnhancementDialog}
               setOpenConnection={setOpenConnection}
               showDisconnectButton={showDisconnectButton}
               connectionStatus={connectionStatus}
-              combinedPatterns={combinedPatternsVal}
-              setCombinedPatterns={setCombinedPatternsVal}
-              combinedNodes={combinedNodesVal}
-              setCombinedNodes={setCombinedNodesVal}
-              combinedRels={combinedRelsVal}
-              setCombinedRels={setCombinedRelsVal}
             />
             {isRightExpanded && (
               <DrawerChatbot

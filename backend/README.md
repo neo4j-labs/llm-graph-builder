@@ -95,6 +95,19 @@ Update the environment variable in `.env` file. Refer example.env in backend fol
 
 `EXTRACTION_ENGINE` : `langchain` (default, `LLMGraphTransformer`) or `graphrag` (neo4j-graphrag `LLMEntityRelationExtractor`, `src/extraction/`). Both write the same graph shape. Diffbot always uses `langchain`.
 
+### Typed schemas (ontologies)
+
+A typed schema lists node and relationship types with typed, described properties (STRING, INTEGER, DATE, ...), allowed patterns, and required properties (EXISTENCE constraints). Schemas are saved in the connected database as `:__Schema__` nodes, one per version (saving adds a version, it never overwrites). Code: `src/schema_store/`.
+
+- Create: `/schemas/generate`, `/schemas/from_db`, `/schemas/import` (JSON, YAML, or OWL/RDF: `.ttl`, `.owl`, `.rdf`, `.xml`, `.jsonld`, `.nt`, `.n3`). Ready-made templates (12 domains) live in the frontend (`frontend/src/assets/schemaTemplates.json`) and load without a backend call.
+- `/schemas/generate` with `text`: a pasted schema is used as-is with no LLM call (our JSON/YAML, OWL/RDF, or `Person-WORKS_AT->Company` lines); anything else (a description or document text) goes to the LLM. The response says which: `read_as` is `schema` or `model`.
+- `/schemas/generate` with `file_names` (JSON list, up to 5): the LLM reads a sample of about 20 chunks spread over the documents (start, middle, end). Processed documents are sampled from their chunks; local uploads not processed yet are read from the uploaded file (nothing is chunked or saved). Other sources must be processed first and are returned in `warnings`.
+- Manage: `/schemas/save`, `/schemas/list`, `/schemas/get`, `/schemas/delete`, `/schemas/export`.
+- Use: send `schema_name` (and optionally `schema_version`, latest by default) to `/extract`. The `Document` node records `schemaName` and `schemaVersion`. `/connect` returns `extraction_engine` so the UI can tell whether schemas apply.
+- **Schemas are a graphrag-engine feature.** With `EXTRACTION_ENGINE=langchain` (and for Diffbot) extraction never uses a schema: `schema_name`, `allowedNodes` and `allowedRelationship` are ignored and the model decides the types. With graphrag and no `schema_name`, the legacy `allowedNodes` / `allowedRelationship` fields still work for API callers.
+
+The schema guides the LLM, and its own settings are enforced after each chunk: with `additional_node_types`, `additional_relationship_types` or `additional_patterns` false (the UI saves schemas closed for entity types; templates are fully closed), entities, relationships and patterns outside the schema are dropped. Required properties and properties not in the schema are only enforced with `STRICT_SCHEMA=true` (which drops entities missing a required property); by default those entities and properties are kept. KEY constraints are treated as "required" during extraction and do not change how entities are matched.
+
 ### Security and sessions
 
 `ENV` : `DEV` (default) or `PROD`. With `PROD` the server refuses to start unless `ALLOWED_FRONTEND_ORIGINS` lists explicit origins (no `*`), `AUTHENTICATION_REQUIRED=true` with `AUTH0_DOMAIN` set, and `SESSION_SECRET` is set.

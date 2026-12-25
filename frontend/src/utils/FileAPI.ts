@@ -3,6 +3,7 @@ import { url } from './Utils';
 import { ExtractParams, UploadParams } from '../types';
 import { apiCall } from '../services/CommonAPI';
 import { getEmbeddingProvider, getEmbeddingModel } from './EmbeddingConfigUtils';
+import type { ActiveTypedSchema } from './typedSchema';
 
 // Upload Call
 export const uploadAPI = async (
@@ -39,7 +40,8 @@ export const extractAPI = async (
   gcs_project_id?: string,
   language?: string,
   access_token?: string,
-  additional_instructions?: string
+  additional_instructions?: string,
+  typed_schema?: ActiveTypedSchema | null
 ): Promise<any> => {
   const urlExtract = `${url()}/extract`;
   const method: Method = 'post';
@@ -148,6 +150,13 @@ export const extractAPI = async (
       embedding_provider: embeddingProvider,
       embedding_model: embeddingModel,
     };
+  }
+  // A saved typed schema replaces allowedNodes / allowedRelationship on the backend
+  if (typed_schema?.name) {
+    additionalParams.schema_name = typed_schema.name;
+    if (typed_schema.version) {
+      additionalParams.schema_version = String(typed_schema.version);
+    }
   }
   const response = await apiCall(urlExtract, method, additionalParams);
   return response;

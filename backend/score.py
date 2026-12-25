@@ -29,6 +29,7 @@ from src.communities import create_communities
 from src.entities.source_extract_params import SourceScanExtractParams, get_source_scan_extract_params
 from src.extraction.llm_factory import is_configured_model
 from src.entities.user_credential import Neo4jCredentials, get_neo4j_credentials, get_neo4j_credentials_from_session
+from src.extraction import extraction_engine
 from src.graphDB_dataAccess import graphDBdataAccess
 from src.graph_query import get_chunktext_results, get_graph_results, visualize_schema
 from src.logger import CustomLogger, configure_neo4j_notification_logging
@@ -44,6 +45,7 @@ from src.main import (
 from src.neighbours import get_neighbour_nodes
 from src.post_processing import create_entity_embedding, create_vector_fulltext_indexes, graph_schema_consolidation
 from src.ragas_eval import get_additional_metrics, get_ragas_metrics
+from src.schema_store.api import router as schema_router
 from src.security import InvalidNeo4jURI, validate_startup_config
 from src.session import clear_session_cookie, validate_session_config
 from src.shared.common_fn import formatted_time, get_value_from_env, get_remaining_token_limits, get_user_embedding_model, change_user_embedding_model
@@ -125,6 +127,7 @@ class CustomGZipMiddleware:
 
 
 app = FastAPI()
+app.include_router(schema_router)  # /schemas/*: typed schemas (ontologies)
 app.add_middleware(XContentTypeOptions)
 app.add_middleware(XFrame, Option={'X-Frame-Options': 'DENY'})
 app.add_middleware(
@@ -630,6 +633,7 @@ async def connect(credentials: Neo4jCredentials = Depends(get_neo4j_credentials)
         logger.log_struct(json_obj, "INFO")
         result['elapsed_api_time'] = f'{elapsed_time:.2f}'
         result['gcs_file_cache'] = gcs_cache
+        result['extraction_engine'] = extraction_engine(None)  # typed schemas are used by "graphrag" only
         return create_api_response('Success',data=result)
     except Exception as e:
         error_details = str(e)
@@ -1133,6 +1137,7 @@ async def backend_connection_configuration():
                 graph_connection = True        
                 result = await asyncio.to_thread(connection_check_and_get_vector_dimensions, graph, database, None, uri)
                 result['gcs_file_cache'] = gcs_cache
+                result['extraction_engine'] = extraction_engine(None)
                 result['uri'] = uri
                 result['database'] = database
                 end = time.time()

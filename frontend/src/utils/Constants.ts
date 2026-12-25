@@ -1,8 +1,6 @@
 import { NvlOptions } from '@neo4j-nvl/base';
-import { PatternOption } from '../types';
 import { chatModeLables, getDateTime, getDescriptionForChatMode } from './Utils';
 import chatbotmessages from '../assets/ChatbotMessages.json';
-import schemaExamples from '../assets/newSchema.json';
 export const APP_SOURCES =
   import.meta.env.VITE_REACT_APP_SOURCES && import.meta.env.VITE_REACT_APP_SOURCES !== ''
     ? (import.meta.env.VITE_REACT_APP_SOURCES?.split(',') as string[])
@@ -89,7 +87,7 @@ export const chunkOverlap = import.meta.env.VITE_CHUNK_OVERLAP ? Number(import.m
 export const chunksToCombine = import.meta.env.VITE_CHUNK_TO_COMBINE
   ? Number(import.meta.env.VITE_CHUNK_TO_COMBINE)
   : 1;
-export const defaultTokenChunkSizeOptions = [50, 100, 200, 400, 1000];
+export const defaultTokenChunkSizeOptions = [100, 200, 400, 500, 1000];
 export const defaultChunkOverlapOptions = [10, 20, 30, 40, 50];
 export const defaultChunksToCombineOptions = [1, 2, 3, 4, 5, 6];
 
@@ -384,12 +382,6 @@ export const appLabels = {
   selectedPatterns: 'Selected Patterns',
   dataImporterSchema: 'Schema from Data Importer',
 };
-export const getDefaultSchemaExamples = () => {
-  return schemaExamples.map((example) => ({
-    label: example.schema,
-    value: JSON.stringify(example.triplet),
-  }));
-};
 
 export function mergeNestedObjects(objects: Record<string, Record<string, number>>[]) {
   return objects.reduce((merged, obj) => {
@@ -404,14 +396,6 @@ export function mergeNestedObjects(objects: Record<string, Record<string, number
     return merged;
   }, {});
 }
-export function getStoredSchema() {
-  const storedSchemas = localStorage.getItem('selectedSchemas');
-  if (storedSchemas) {
-    const parsedSchemas = JSON.parse(storedSchemas);
-    return parsedSchemas.selectedOptions;
-  }
-  return [];
-}
 export const metricsinfo: Record<string, string> = {
   faithfulness: 'Determines How accurately the answer reflects the provided information',
   answer_relevancy: "Determines How well the answer addresses the user's question.",
@@ -420,7 +404,3 @@ export const metricsinfo: Record<string, string> = {
   context_entity_recall: 'Determines the recall of entities present in both generated answer and retrieved contexts',
 };
 export const SKIP_AUTH = (import.meta.env.VITE_SKIP_AUTH ?? 'true') == 'true';
-
-export const sourceOptions: PatternOption[] = [{ label: 'Person', value: 'Person' }];
-export const typeOptions: PatternOption[] = [{ label: 'WORKS_FOR', value: 'WORKS_FOR' }];
-export const targetOptions: PatternOption[] = [{ label: 'Company', value: 'Company' }];

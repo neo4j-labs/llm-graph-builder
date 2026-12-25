@@ -471,7 +471,7 @@ class graphDBdataAccess:
     
     def list_unconnected_nodes(self):
         query = """
-        MATCH (e:!Chunk&!Document&!`__Community__`) 
+        MATCH (e:!Chunk&!Document&!`__Community__`&!`__Schema__`) 
         WHERE NOT exists { (e)--(:!Chunk&!Document&!`__Community__`) }
         OPTIONAL MATCH (doc:Document)<-[:PART_OF]-(c:Chunk)-[:HAS_ENTITY]->(e)
         RETURN 
@@ -492,7 +492,7 @@ class graphDBdataAccess:
         LIMIT 100
         """
         query_total_nodes = """
-        MATCH (e:!Chunk&!Document&!`__Community__`) 
+        MATCH (e:!Chunk&!Document&!`__Community__`&!`__Schema__`) 
         WHERE NOT exists { (e)--(:!Chunk&!Document&!`__Community__`) }
         RETURN count(*) as total
         """
@@ -503,7 +503,7 @@ class graphDBdataAccess:
     def delete_unconnected_nodes(self,unconnected_entities_list):
         entities_list = list(map(str.strip, json.loads(unconnected_entities_list)))
         query = """
-        MATCH (e) WHERE elementId(e) IN $elementIds
+        MATCH (e) WHERE elementId(e) IN $elementIds AND NOT e:`__Schema__`
         DETACH DELETE e
         """
         param = {"elementIds":entities_list}
@@ -692,7 +692,7 @@ class graphDBdataAccess:
         node_query = """
                     CALL db.labels() YIELD label
                     WITH label
-                    WHERE NOT label IN ['Document', 'Chunk', '_Bloom_Perspective_', '__Community__', '__Entity__']
+                    WHERE NOT label IN ['Document', 'Chunk', '_Bloom_Perspective_', '__Community__', '__Entity__', '__Schema__']
                     CALL apoc.cypher.run("MATCH (n:`" + label + "`) RETURN count(n) AS count",{}) YIELD value
                     WHERE value.count > 0
                     RETURN label order by label

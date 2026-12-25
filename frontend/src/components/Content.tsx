@@ -49,7 +49,6 @@ import { getChunkText } from '../services/getChunkText';
 import ChunkPopUp from './Popups/ChunkPopUp';
 import { chatModeLables, isExpired, isFileReadyToProcess, shouldShowTokenTracking } from '../utils/Utils';
 import { checkTokenLimits } from '../utils/TokenWarning';
-import { useHasSelections } from '../hooks/useHasSelections';
 import { ChevronUpIconOutline, ChevronDownIconOutline } from '@neo4j-ndl/react/icons';
 import { ThemeWrapperContext } from '../context/ThemeWrapper';
 import { useAuth0 } from '@auth0/auth0-react';
@@ -67,12 +66,6 @@ const Content: React.FC<ContentProps> = ({
   setOpenConnection,
   showDisconnectButton,
   connectionStatus,
-  combinedPatterns,
-  setCombinedPatterns,
-  combinedNodes,
-  setCombinedNodes,
-  combinedRels,
-  setCombinedRels,
 }) => {
   const { breakpoints } = tokens;
   const isTablet = useMediaQuery(`(min-width:${breakpoints.xs}) and (max-width: ${breakpoints.lg})`);
@@ -82,8 +75,15 @@ const Content: React.FC<ContentProps> = ({
   const [showConfirmationModal, setShowConfirmationModal] = useState<boolean>(false);
   const [showExpirationModal, setShowExpirationModal] = useState<boolean>(false);
   const [extractLoading, setIsExtractLoading] = useState<boolean>(false);
-  const { setUserCredentials, userCredentials, setConnectionStatus, isGdsActive, isReadOnlyUser, isGCSActive } =
-    useCredentials();
+  const {
+    setUserCredentials,
+    userCredentials,
+    setConnectionStatus,
+    isGdsActive,
+    isReadOnlyUser,
+    isGCSActive,
+    extractionEngine,
+  } = useCredentials();
   const [retryFile, setRetryFile] = useState<string>('');
   const [retryLoading, setRetryLoading] = useState<boolean>(false);
   const [showRetryPopup, toggleRetryPopup] = useReducer((state) => !state, false);
@@ -108,15 +108,12 @@ const Content: React.FC<ContentProps> = ({
     filesData,
     setFilesData,
     setModel,
-    selectedNodes,
-    selectedRels,
+    activeTypedSchema,
+    setActiveTypedSchema,
     selectedTokenChunkSize,
     selectedChunk_overlap,
     selectedChunks_to_combine,
-    setSelectedNodes,
-    setAllPatterns,
     setRowSelection,
-    setSelectedRels,
     setSelectedTokenChunkSize,
     setSelectedChunk_overlap,
     setSelectedChunks_to_combine,
@@ -135,7 +132,9 @@ const Content: React.FC<ContentProps> = ({
   const [showDeletePopUp, setShowDeletePopUp] = useState<boolean>(false);
   const [deleteLoading, setIsDeleteLoading] = useState<boolean>(false);
 
-  const hasSelections = useHasSelections(selectedNodes, selectedRels);
+  // A graph schema is used by the graphrag engine only; LangChain always extracts without one.
+  const schemaInUse = extractionEngine !== 'langchain' ? activeTypedSchema : null;
+  const hasSelections = Boolean(schemaInUse);
   const connectDisabled = !isAuthenticated && !SKIP_AUTH;
 
   const { updateStatusForLargeFiles } = useServerSideEvent(
@@ -343,15 +342,16 @@ const Content: React.FC<ContentProps> = ({
         fileItem.name ?? '',
         fileItem.gcsBucket ?? '',
         fileItem.gcsBucketFolder ?? '',
-        selectedNodes.map((l) => l.value),
-        selectedRels.map((t) => t.value),
+        [],
+        [],
         selectedTokenChunkSize,
         selectedChunk_overlap,
         selectedChunks_to_combine,
         fileItem.googleProjectId,
         fileItem.language,
         fileItem.accessToken,
-        additionalInstructions
+        additionalInstructions,
+        schemaInUse
       );
       if (apiResponse?.status === 'Failed') {
         let errorobj = { error: apiResponse.error, message: apiResponse.message, fileName: apiResponse.file_name };
@@ -631,9 +631,6 @@ const Content: React.FC<ContentProps> = ({
     clearSessionAPI(); // and the server session cookie
     localStorage.removeItem('selectedModel');
     setUserCredentials({ uri: '', password: '', userName: '', database: '', email: '' });
-    setSelectedNodes([]);
-    setSelectedRels([]);
-    setAllPatterns([]);
     localStorage.removeItem('selectedTokenChunkSize');
     setSelectedTokenChunkSize(tokenchunkSize);
     clearChunkConfig();
@@ -642,6 +639,7 @@ const Content: React.FC<ContentProps> = ({
     localStorage.removeItem('selectedNodeLabels');
     localStorage.removeItem('selectedRelationshipLabels');
     localStorage.removeItem('selectedPattern');
+    setActiveTypedSchema(null);
     clearEmbeddingConfig();
     localStorage.removeItem('allowEmbeddingChange');
     setAdditionalInstructions('');
@@ -915,16 +913,7 @@ const Content: React.FC<ContentProps> = ({
         ></ChunkPopUp>
       )}
       {showEnhancementDialog && (
-        <GraphEnhancementDialog
-          open={showEnhancementDialog}
-          onClose={toggleEnhancementDialog}
-          combinedPatterns={combinedPatterns}
-          setCombinedPatterns={setCombinedPatterns}
-          combinedNodes={combinedNodes}
-          setCombinedNodes={setCombinedNodes}
-          combinedRels={combinedRels}
-          setCombinedRels={setCombinedRels}
-        ></GraphEnhancementDialog>
+        <GraphEnhancementDialog open={showEnhancementDialog} onClose={toggleEnhancementDialog}></GraphEnhancementDialog>
       )}
       <GraphViewModal
         inspectedName={inspectedName}
@@ -945,16 +934,17 @@ const Content: React.FC<ContentProps> = ({
                 database={userCredentials?.database}
               />
               <div className='pt-1 flex! gap-1 items-center'>
-                <div>{!hasSelections ? <StatusIndicator type='danger' /> : <StatusIndicator type='success' />}</div>
                 <div>
-                  {hasSelections ? (
-                    <span className='n-body-small'>
-                      {hasSelections} Graph Schema configured
-                      {hasSelections ? `(${selectedNodes.length} Labels + ${selectedRels.length} Rel Types)` : ''}
-                    </span>
-                  ) : (
-                    <span className='n-body-small'>No Graph Schema configured</span>
-                  )}
+                  <StatusIndicator type={schemaInUse ? 'success' : 'danger'} />
+                </div>
+                <div>
+                  <span className='n-body-small'>
+                    {schemaInUse
+                      ? `Graph schema: ${schemaInUse.name}${schemaInUse.version ? ` v${schemaInUse.version}` : ''}`
+                      : extractionEngine === 'langchain'
+                        ? 'No graph schema (LangChain engine)'
+                        : 'No graph schema: the model decides'}
+                  </span>
                 </div>
               </div>
             </Typography>

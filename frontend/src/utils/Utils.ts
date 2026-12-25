@@ -13,7 +13,6 @@ import {
   UserCredentials,
   OptionType,
   UserDefinedGraphSchema,
-  TupleType,
 } from '../types';
 import Wikipediadarkmode from '../assets/images/wikipedia-darkmode.svg';
 import Wikipediadlogo from '../assets/images/wikipedia.svg';
@@ -539,10 +538,6 @@ export function isFileReadyToProcess(file: CustomFile, withLocalCheck: boolean) 
   return file.status === 'New' || file.status == 'Ready to Reprocess';
 }
 
-export const updateLocalStorage = (userCredentials: UserCredentials, key: string, data: any) => {
-  localStorage.setItem(key, JSON.stringify({ db: userCredentials?.uri, selectedOptions: data }));
-};
-
 export const userDefinedGraphSchema = (nodes: OptionType[], relationships: OptionType[]): UserDefinedGraphSchema => {
   const schemeVal: Scheme = {};
   let iterator = 0;
@@ -643,32 +638,6 @@ export const getSelectedTriplets = (
     }
   }
   return triplets;
-};
-
-export const extractOptions = (schemaTuples: TupleType[]) => {
-  const nodeLabelSet = new Set<string>();
-  const relationshipSet = new Set<string>();
-  schemaTuples.forEach((tuple) => {
-    if (tuple.source) {
-      nodeLabelSet.add(tuple.source);
-    }
-    if (tuple.target) {
-      nodeLabelSet.add(tuple.target);
-    }
-    if (tuple.value) {
-      relationshipSet.add(tuple.value);
-    }
-  });
-  const nodeLabelOptions: OptionType[] = Array.from(nodeLabelSet).map((label) => ({
-    label,
-    value: label,
-  }));
-
-  const relationshipTypeOptions: OptionType[] = Array.from(relationshipSet).map((relValue) => ({
-    label: relValue,
-    value: relValue,
-  }));
-  return { nodeLabelOptions, relationshipTypeOptions };
 };
 
 type RawNode = {
@@ -787,102 +756,6 @@ export const generateGraphFromNodeAndRelVals = (
     relationships: transformedRelationships,
     scheme: schemeVal,
   };
-};
-export function parseRelationshipString(input: string): {
-  value: string;
-  label: string;
-  source: string;
-  target: string;
-  type: string;
-} {
-  const regex = /(\w+)\s+-\[:([\w_]+)]->\s+(\w+)/;
-  const match = input.match(regex);
-
-  if (!match) {
-    throw new Error(`Invalid relationship format: ${input}`);
-  }
-
-  const [_, source, type, target] = match;
-
-  return {
-    value: `${source},${type},${target}`,
-    label: input,
-    source,
-    target,
-    type,
-  };
-}
-
-interface UpdateOptionsParams {
-  patterns: { label: string; value: string }[];
-  currentSourceOptions: OptionType[];
-  currentTargetOptions: OptionType[];
-  currentTypeOptions: OptionType[];
-  setSourceOptions: React.Dispatch<React.SetStateAction<OptionType[]>>;
-  setTargetOptions: React.Dispatch<React.SetStateAction<OptionType[]>>;
-  setTypeOptions: React.Dispatch<React.SetStateAction<OptionType[]>>;
-}
-
-export const updateSourceTargetTypeOptions = async ({
-  patterns,
-  currentSourceOptions,
-  currentTargetOptions,
-  currentTypeOptions,
-  setSourceOptions,
-  setTargetOptions,
-  setTypeOptions,
-}: UpdateOptionsParams) => {
-  const newNodesSet = new Set<string>();
-  const newRelsSet = new Set<string>();
-  patterns.forEach(({ value }) => {
-    const match = value.match(/^(.+?) -\[:(.+?)\]-> (.+)$/);
-    if (match) {
-      const [, source, rel, target] = match.map((s) => s.trim());
-      newNodesSet.add(source);
-      newNodesSet.add(target);
-      newRelsSet.add(rel);
-    }
-  });
-
-  const appendNewValues = (current: OptionType[], newVal: Set<string>): OptionType[] => {
-    const existingLabels = new Set(current.map((item) => item.label));
-    const newItems: OptionType[] = [];
-    newVal.forEach((label) => {
-      if (!existingLabels.has(label)) {
-        newItems.push({ label, value: label });
-      }
-    });
-    return [...current, ...newItems];
-  };
-  const newSourceOptions = appendNewValues(currentSourceOptions, newNodesSet);
-  const newTargetOptions = appendNewValues(currentTargetOptions, newNodesSet);
-  const newTypeOptions = appendNewValues(currentTypeOptions, newRelsSet);
-  setSourceOptions(newSourceOptions);
-  setTargetOptions(newTargetOptions);
-  setTypeOptions(newTypeOptions);
-  return [newSourceOptions, newTargetOptions, newTypeOptions];
-};
-
-export const deduplicateNodeByValue = (arrays: { value: any }[]) => {
-  const map = new Map();
-  arrays.forEach((item: { value: any }) => {
-    if (!map.has(item.value)) {
-      map.set(item.value, item);
-    }
-  });
-  return Array.from(map.values());
-};
-
-export const deduplicateByFullPattern = (arrays: { value: string; label: string }[]) => {
-  const seen = new Set<string>();
-  const result: { value: string; label: string }[] = [];
-  arrays.forEach((item) => {
-    if (!seen.has(item.value)) {
-      seen.add(item.value);
-      result.push(item);
-    }
-  });
-  return result;
 };
 
 export const isNeo4jUser = (email?: string): boolean => {

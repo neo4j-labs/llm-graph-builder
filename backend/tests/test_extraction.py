@@ -227,6 +227,22 @@ def test_template_includes_rules_schema_and_instructions_with_braces():
     assert ex.AppERExtractionTemplate().format(schema={}, examples="", text="t").count("None") >= 1
 
 
+def test_required_properties_are_listed_in_the_prompt_as_guidance():
+    schema = GraphSchema.model_validate({
+        "node_types": [{"label": "Person", "properties": [{"name": "name", "type": "STRING"},
+                                                          {"name": "email", "type": "STRING"}]},
+                       {"label": "Company", "properties": [{"name": "name", "type": "STRING"}]}],
+        "constraints": [{"type": "EXISTENCE", "node_type": "Person", "property_names": ["email"]},
+                        {"type": "EXISTENCE", "node_type": "Person", "property_names": ["name"]},
+                        {"type": "KEY", "node_type": "Company", "property_names": ["name"]}],
+    })
+    assert ex.required_hints(schema) == ["Person.email"]
+    prompt = ex.AppERExtractionTemplate(required=ex.required_hints(schema)).format(schema={}, examples="", text="t")
+    assert "Person.email" in prompt and "Never invent" in prompt
+    assert "Important properties" not in ex.AppERExtractionTemplate().format(schema={}, examples="", text="t")
+    assert ex.required_hints(None) == []
+
+
 # --- extract_graph with a fake LLM ------------------------------------------------------------
 
 class FakeLLM:
@@ -327,6 +343,52 @@ async def test_strict_schema_prunes(fake_llm, monkeypatch):
     result = await ex.extract_graph("m", _chunks("Acme."), allowed_nodes="Company")
     assert {e.label for cg in result.chunk_graphs for e in cg.entities} == {"Company"}
     assert result.pruned_nodes == 1 and result.pruned_relationships == 1
+
+
+async def test_closed_schema_drops_other_types_without_strict(fake_llm, monkeypatch):
+    """A retail schema on a text about a dog: types outside a closed schema are dropped by default."""
+    monkeypatch.delenv("STRICT_SCHEMA", raising=False)
+    fake_llm(_answer_for)
+    result = await ex.extract_graph("m", _chunks("Acme."), allowed_nodes="Company")
+    assert {e.label for cg in result.chunk_graphs for e in cg.entities} == {"Company"}
+    assert result.pruned_nodes == 1 and result.pruned_relationships == 1
+
+
+def _company_schema(**flags):
+    return GraphSchema.model_validate({
+        "node_types": [{"label": "Company", "properties": [{"name": "ticker", "type": "STRING"}],
+                        "additional_properties": False},
+                       {"label": "Person"}],
+        "relationship_types": [{"label": "WORKS_AT"}],
+        "patterns": [["Person", "WORKS_AT", "Company"]],
+        "constraints": [{"type": "EXISTENCE", "node_type": "Company", "property_names": ["ticker"]}],
+        **flags,
+    })
+
+
+async def test_required_and_closed_properties_are_only_enforced_when_strict(fake_llm, monkeypatch):
+    fake_llm(_answer_for)  # Company comes back without `ticker`
+    monkeypatch.delenv("STRICT_SCHEMA", raising=False)
+    result = await ex.extract_graph("m", _chunks("Acme."), schema=_company_schema())
+    companies = [e for cg in result.chunk_graphs for e in cg.entities if e.label == "Company"]
+    assert len(companies) == 1 and companies[0].properties.get("description") == "A firm"
+    assert result.pruned_nodes == 0 and len(result.chunk_graphs[0].relations) == 1
+
+    monkeypatch.setenv("STRICT_SCHEMA", "true")
+    result = await ex.extract_graph("m", _chunks("Acme."), schema=_company_schema())
+    assert {e.label for cg in result.chunk_graphs for e in cg.entities} == {"Person"}
+    assert result.pruned_nodes == 1
+
+
+def test_pruning_schema_is_skipped_for_an_open_schema():
+    open_schema = _company_schema(additional_node_types=True, additional_relationship_types=True,
+                                  additional_patterns=True)
+    assert ex.pruning_schema(open_schema, strict=False) is None
+    assert ex.pruning_schema(open_schema, strict=True) is open_schema
+    assert ex.pruning_schema(None, strict=True) is None
+    relaxed = ex.pruning_schema(_company_schema(), strict=False)
+    assert not relaxed.constraints and all(nt.additional_properties for nt in relaxed.node_types)
+    assert relaxed.additional_node_types is False
 
 
 async def test_structured_output_flag_is_used(fake_llm):

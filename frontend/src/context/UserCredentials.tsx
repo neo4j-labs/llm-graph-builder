@@ -23,6 +23,8 @@ export const UserConnection = createContext<ContextProps>({
   setShowDisconnectButton: () => null,
   isGCSActive: false,
   setIsGCSActive: () => null,
+  extractionEngine: '',
+  setExtractionEngine: () => null,
   //  chunksToBeProces: 50,
   // setChunksToBeProces: () => null,
 });
@@ -39,6 +41,7 @@ const UserCredentialsWrapper: FunctionComponent<Props> = (props) => {
   const [errorMessage, setErrorMessage] = useState<string>('');
   const [showDisconnectButton, setShowDisconnectButton] = useState<boolean>(false);
   const [isGCSActive, setIsGCSActive] = useState<boolean>(false);
+  const [extractionEngine, setExtractionEngine] = useState<string>('');
   // const [chunksToBeProces, setChunksToBeProces] = useState<number>(50);
   const value = {
     userCredentials,
@@ -57,6 +60,8 @@ const UserCredentialsWrapper: FunctionComponent<Props> = (props) => {
     setShowDisconnectButton,
     isGCSActive,
     setIsGCSActive,
+    extractionEngine,
+    setExtractionEngine,
     // chunksToBeProces,
     // setChunksToBeProces,
   };
