@@ -745,8 +745,8 @@ async def update_extract_status(
     """Stream updates on extract status for a given file name."""
     try:
         file_name = validate_safe_filename(file_name)
-    except ValueError as exc:
-        return JSONResponse(status_code=400, content=create_api_response("Failed", message=str(exc), error=str(exc)))
+    except ValueError:
+        return JSONResponse(status_code=400, content=create_api_response("Failed", message="Invalid file name", error="Invalid file name"))
     async def generate():
         status = ''
         

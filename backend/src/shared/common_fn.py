@@ -175,14 +175,17 @@ def fetch_public_url(url: str, session: requests.Session = None, max_redirects: 
     for _ in range(max_redirects + 1):
         resolved_ip = assert_public_http_url(current_url)
         p = urlparse(current_url)
-        req_url = current_url
+        scheme = "https" if p.scheme == "https" else "http"
+        port_suffix = f":{int(p.port)}" if p.port else ""
         req_headers = dict(base_headers)
-        if p.scheme == "http":
-            host_header = p.netloc
-            pinned_host = f"[{resolved_ip}]" if ":" in resolved_ip else resolved_ip
-            pinned_netloc = f"{pinned_host}:{p.port}" if p.port else pinned_host
-            req_url = p._replace(netloc=pinned_netloc).geturl()
-            req_headers.setdefault("Host", host_header)
+        if scheme == "http":
+            ip_str = str(ipaddress.ip_address(resolved_ip))
+            pinned_host = f"[{ip_str}]" if ":" in ip_str else ip_str
+            pinned_netloc = f"{pinned_host}{port_suffix}"
+            req_headers.setdefault("Host", p.netloc)
+        else:
+            pinned_netloc = f"{p.hostname}{port_suffix}"
+        req_url = p._replace(scheme=scheme, netloc=pinned_netloc).geturl()
         response = session.get(req_url, allow_redirects=False, headers=req_headers, **kwargs)
         if response.is_redirect or response.is_permanent_redirect:
             next_url = response.headers.get('Location')
