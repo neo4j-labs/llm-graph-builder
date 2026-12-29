@@ -28,7 +28,6 @@ from src.auth_middleware import BearerAuthMiddleware
 from src.chunkid_entities import get_entities_from_chunkids
 from src.communities import create_communities
 from src.entities.source_extract_params import SourceScanExtractParams, get_source_scan_extract_params
-from src.entities.source_extract_params import SourceScanExtractParams, get_source_scan_extract_params
 from src.extraction.llm_factory import is_configured_model
 from src.entities.user_credential import (
     Neo4jCredentials,
