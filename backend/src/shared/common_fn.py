@@ -107,9 +107,14 @@ def _get_bedrock_embeddings(model_name: str):
 _SSRF_MAX_REDIRECTS = 5
 
 
+_CGNAT_NETWORK = ipaddress.ip_network("100.64.0.0/10")
+
+
 def is_public_ip(ip_str: str) -> bool:
-    """Returns False for private, loopback, link-local, multicast, reserved or unspecified IPs."""
+    """Returns False for private, loopback, link-local, multicast, reserved, unspecified, or CGNAT IPs."""
     ip = ipaddress.ip_address(ip_str)
+    if isinstance(ip, ipaddress.IPv4Address) and ip in _CGNAT_NETWORK:
+        return False
     return not (
         ip.is_private
         or ip.is_loopback
@@ -119,10 +124,25 @@ def is_public_ip(ip_str: str) -> bool:
         or ip.is_unspecified
     )
 
-def assert_public_http_url(url: str):
+
+def _normalise_db_url(uri):
+    if not uri:
+        return None
+    p = urlparse(uri.strip())
+    host = (p.hostname or "").lower()
+    if not host:
+        return None
+    try:
+        port = p.port or 7687
+    except ValueError:
+        return None
+    return f"{host}:{port}"
+
+def assert_public_http_url(url: str) -> str:
     """
     Guards against SSRF: ensures the URL is http(s) and every IP it resolves to
     is a public address (blocks internal services, cloud metadata endpoints, etc).
+    Returns a validated public IP address for the hostname.
     Raises ValueError if the URL is unsafe.
     """
     p = urlparse(url)
@@ -137,22 +157,33 @@ def assert_public_http_url(url: str):
     resolved_ips = {sockaddr[0] for _, _, _, _, sockaddr in addrinfo}
     if not resolved_ips or not all(is_public_ip(ip) for ip in resolved_ips):
         raise ValueError(f"Access to internal addresses is blocked: {p.hostname}")
+    return sorted(resolved_ips)[0]
 
 
 def fetch_public_url(url: str, session: requests.Session = None, max_redirects: int = _SSRF_MAX_REDIRECTS, **kwargs):
     """
-    Safely GETs a URL while guarding against SSRF, including via redirects:
-    validates the URL (and every redirect hop) resolves only to public IP
-    addresses before following it.
+    Safely GETs a URL while guarding against SSRF, including via redirects and
+    DNS rebinding: validates the URL (and every redirect hop) resolves only to
+    public IP addresses, and pins the resolved IP on HTTP requests.
 
     Returns:
         tuple: (requests.Response, final_url)
     """
     session = session or requests
     current_url = url
+    base_headers = dict(kwargs.pop("headers", {}) or {})
     for _ in range(max_redirects + 1):
-        assert_public_http_url(current_url)
-        response = session.get(current_url, allow_redirects=False, **kwargs)
+        resolved_ip = assert_public_http_url(current_url)
+        p = urlparse(current_url)
+        req_url = current_url
+        req_headers = dict(base_headers)
+        if p.scheme == "http":
+            host_header = p.netloc
+            pinned_host = f"[{resolved_ip}]" if ":" in resolved_ip else resolved_ip
+            pinned_netloc = f"{pinned_host}:{p.port}" if p.port else pinned_host
+            req_url = p._replace(netloc=pinned_netloc).geturl()
+            req_headers.setdefault("Host", host_header)
+        response = session.get(req_url, allow_redirects=False, headers=req_headers, **kwargs)
         if response.is_redirect or response.is_permanent_redirect:
             next_url = response.headers.get('Location')
             if not next_url:
@@ -215,6 +246,8 @@ def get_chunk_and_graphDocument(graph_document_list, chunkId_chunkDoc_list):
   return lst_chunk_chunkId_document  
                  
 def create_graph_database_connection(credentials):
+    if not credentials.uri or not credentials.userName or not credentials.password:
+        raise ValueError("Neo4j uri, userName and password are required")
     graph = Neo4jGraph(url=credentials.uri, database=credentials.database, username=credentials.userName, password=credentials.password, refresh_schema=False, sanitize=True)    
     return graph
 
@@ -451,7 +484,7 @@ def track_token_usage(
     """
     try:
         normalized_email = (email or "").strip().lower() or None
-        normalized_db_url = (uri or "").strip() or None
+        normalized_db_url = _normalise_db_url(uri)
         logging.info(f"Tracking token usage for email: {normalized_email}, uri: {normalized_db_url}, usage: {usage}, operation_type: {operation_type}")
         is_neo4j_user = bool(normalized_email and normalized_email.endswith("@neo4j.com"))
         
@@ -636,7 +669,7 @@ def get_remaining_token_limits(email: str, uri: str) -> dict:
     try:
         normalized_email = (email or "").strip().lower() or None
 
-        normalized_db_url = (uri or "").strip() or None
+        normalized_db_url = _normalise_db_url(uri)
         logging.info(f"Fetching remaining token limits for email: {normalized_email}, uri: {normalized_db_url}")
         if not normalized_email and not normalized_db_url:
             raise ValueError("Either email or db_url must be provided for token tracking.")

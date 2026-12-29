@@ -91,7 +91,12 @@ def validate_token_and_get_email(token: str) -> str | None:
         
         if response.status_code == 200:
             userinfo = response.json()
-            
+
+            if userinfo.get("email_verified") is not True:
+                logging.warning("Token valid but e-mail not verified; ignoring email claim")
+                _store_cached_email(token, None)
+                return None
+
             # Extract email from userinfo response
             email = userinfo.get("email")
             if not email:

@@ -8,6 +8,7 @@ Outside PROD both relaxations default to true, so local dev (neo4j://localhost) 
 """
 import logging
 import os
+import re
 import socket
 import time
 from functools import lru_cache
@@ -23,6 +24,10 @@ _DNS_CACHE_SECONDS = 300
 
 class InvalidNeo4jURI(ValueError):
     """Raised when a user-supplied Neo4j URI is not allowed."""
+
+
+class ServerAccountNotAllowed(InvalidNeo4jURI):
+    """A password-less request named a Neo4j host or database other than the server's own."""
 
 
 def is_prod() -> bool:
@@ -83,12 +88,20 @@ def validate_neo4j_uri(uri: str | None) -> None:
         raise InvalidNeo4jURI(f"Neo4j host '{hostname}' resolves to a private or reserved address")
 
 
+_WRITE_CLAUSES = re.compile(
+    r"\b(CREATE|MERGE|DELETE|DETACH|SET|REMOVE|DROP|LOAD\s+CSV|CALL\s+apoc\.(?!meta)|USE|SHOW|GRANT|DENY|REVOKE|ALTER)\b",
+    re.IGNORECASE,
+)
+
+
 def _read_only_query(self, query, params=None, session_params=None):
     """Neo4jGraph.query replacement that runs every statement in a READ transaction.
 
     The Neo4j server rejects writes in READ access mode (Neo.ClientError.Statement.AccessMode),
     for single instances and clusters alike, so LLM-generated Cypher can't CREATE/MERGE/SET/DELETE.
     """
+    if _WRITE_CLAUSES.search(query or ""):
+        raise ValueError("Only read-only queries are allowed in graph chat mode")
     from langchain_neo4j.graphs.neo4j_graph import _value_sanitize
     from neo4j import READ_ACCESS, unit_of_work
 

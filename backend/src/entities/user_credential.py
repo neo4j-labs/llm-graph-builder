@@ -20,11 +20,13 @@ def _decode_password(password: Optional[str]) -> Optional[str]:
         return password
 
 
-class ServerAccountNotAllowed(ValueError):
-    """A password-less request named a Neo4j host other than the server's own NEO4J_URI."""
+def _normalise(value: Optional[str]) -> Optional[str]:
+    return (value or "").strip() or None
 
 
 def _host_and_port(uri: str) -> tuple[str, int]:
+    from src.security import ServerAccountNotAllowed
+
     parsed = urlparse(uri.strip())
     try:
         port = parsed.port or 7687
@@ -40,17 +42,32 @@ def _with_server_credentials(
     database: Optional[str],
 ) -> tuple:
     """Resolve a password-less request to the backend's own NEO4J_* account only for NEO4J_URI."""
-    server_password = os.getenv("NEO4J_PASSWORD")
-    if password or not server_password:
+    from src.security import ServerAccountNotAllowed
+
+    uri, userName, password, database = (
+        _normalise(uri),
+        _normalise(userName),
+        _normalise(password),
+        _normalise(database),
+    )
+    server_password = _normalise(os.getenv("NEO4J_PASSWORD"))
+    if password:
+        if not uri or not userName:
+            raise ServerAccountNotAllowed("uri, userName and password are all required")
         return uri, userName, password, database
-    server_uri = os.getenv("NEO4J_URI")
+    if not server_password:
+        return uri, userName, password, database
+    server_uri = _normalise(os.getenv("NEO4J_URI"))
     if uri and (not server_uri or _host_and_port(uri) != _host_and_port(server_uri)):
         raise ServerAccountNotAllowed(
             "A password is required to connect to a Neo4j database other than the server's own"
         )
     if not server_uri:
         return uri, userName, password, database
-    return server_uri, os.getenv("NEO4J_USERNAME"), server_password, database or os.getenv("NEO4J_DATABASE")
+    server_database = _normalise(os.getenv("NEO4J_DATABASE"))
+    if database and server_database and database != server_database:
+        raise ServerAccountNotAllowed("The server account may only be used with the configured database")
+    return server_uri, _normalise(os.getenv("NEO4J_USERNAME")), server_password, server_database or database
 
 
 class Neo4jCredentials(BaseModel):

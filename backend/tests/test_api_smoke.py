@@ -230,7 +230,7 @@ def test_extract_local_file_routes_and_merges_counts(client, creds, fake_graph, 
     assert d["entityNodeCount"] == 4 and d["chunkNodeCount"] == 2
     assert d["create_connection"] == "0.01"  # uri_latency merged into data
     assert seen["file"] == "hello.txt"
-    assert seen["path"].endswith("merged_files/hello.txt")
+    assert "/merged_files/" in seen["path"] and seen["path"].endswith("/hello.txt")
     assert seen["instructions"] == "Focus on people"
 
 

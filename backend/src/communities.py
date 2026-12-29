@@ -356,10 +356,10 @@ def create_community_summaries(gds, model, email, uri):
                if callback_handler:
                    usage = callback_handler.report()
                    token_usage = usage.get("total_tokens", 0)
-                   if email and token_usage > 0:
-                       email = email.strip().replace('"', '')
-                       latest_token = track_token_usage(email, uri, token_usage, model,operation_type="community_summary")
-                       logging.info(f"In community : Total token usage {latest_token} for user {email} ")
+                   if (email or uri) and token_usage > 0:
+                       clean_email = email.strip().replace('"', '') if email else None
+                       latest_token = track_token_usage(clean_email, uri, token_usage, model, operation_type="community_summary")
+                       logging.info(f"In community : Total token usage {latest_token} for user {clean_email or uri} ")
        except Exception as err:
            logging.warning(f"Failed to track token usage: {err}")
 

@@ -1,4 +1,5 @@
 import logging
+import re
 from langchain_neo4j import Neo4jGraph
 from src.graph_query import get_graphDB_driver
 from src.shared.common_fn import load_embedding_model,execute_graph_query,get_value_from_env
@@ -146,6 +147,13 @@ def update_embeddings(rows, graph, embedding_provider, embedding_model):
       """  
     return execute_graph_query(graph,query,params={'rows':rows})          
 
+_LABEL_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_ ]{0,63}$")
+
+
+def _q(label: str) -> str:
+    return "`" + label.replace("`", "``") + "`"
+
+
 def graph_schema_consolidation(graph):
     graphDb_data_Access = graphDBdataAccess(graph)
     node_labels,relation_labels = graphDb_data_Access.get_nodelabels_relationships()
@@ -168,17 +176,23 @@ def graph_schema_consolidation(graph):
 
     if node_mapping:
         for old_label, new_label in node_mapping.items():
+            if old_label not in node_labels or not _LABEL_RE.match(new_label):
+                logging.warning("Skipping unsafe node label mapping %r -> %r", old_label, new_label)
+                continue
             query = f"""
-                    MATCH (n:`{old_label}`)
-                    SET n:`{new_label}`
-                    REMOVE n:`{old_label}`
+                    MATCH (n:{_q(old_label)})
+                    SET n:{_q(new_label)}
+                    REMOVE n:{_q(old_label)}
                     """
             execute_graph_query(graph,query)
 
     for old_label, new_label in relation_mapping.items():
+        if old_label not in relation_labels or not _LABEL_RE.match(new_label):
+            logging.warning("Skipping unsafe relationship label mapping %r -> %r", old_label, new_label)
+            continue
         query = f"""
-                MATCH (n)-[r:`{old_label}`]->(m)
-                CREATE (n)-[r2:`{new_label}`]->(m)
+                MATCH (n)-[r:{_q(old_label)}]->(m)
+                CREATE (n)-[r2:{_q(new_label)}]->(m)
                 DELETE r
                 """
         execute_graph_query(graph,query)

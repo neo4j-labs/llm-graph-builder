@@ -1,4 +1,5 @@
 import logging
+import re
 from langchain_core.documents import Document
 import wikipedia
 wikipedia.set_user_agent("llm-graph-builder/1.0")
@@ -8,6 +9,7 @@ from requests.exceptions import JSONDecodeError
 from src.shared.llm_graph_builder_exception import LLMGraphBuilderException
 
 logger = logging.getLogger(__name__)
+_WIKI_LANG_RE = re.compile(r"^[a-z]{2,3}(-[a-z]{2,8})?$")
 
 def get_documents_from_wikipedia(wiki_query: str, language: str):
     """
@@ -24,6 +26,9 @@ def get_documents_from_wikipedia(wiki_query: str, language: str):
         LLMGraphBuilderException: If the Wikipedia query fails.
     """
     try:
+        language = (language or "en").strip().lower()
+        if not _WIKI_LANG_RE.fullmatch(language):
+            raise LLMGraphBuilderException(f"Invalid Wikipedia language code: {language!r}")
         # Set language before searching
         wikipedia.set_lang(language)
         # Convert underscores to spaces for Wikipedia API search
