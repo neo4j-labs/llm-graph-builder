@@ -188,12 +188,9 @@ COMMUNITY_INDEX_FULL_TEXT_QUERY = f"CREATE FULLTEXT INDEX {COMMUNITY_FULLTEXT_IN
 
 
 def get_gds_driver(uri, username, password, database):
+    from src.entities.user_credential import _with_server_credentials
+    uri, username, password, database = _with_server_credentials(uri, username, password, database)
     try:
-        if all(v is None for v in [username, password]):
-            username= get_value_from_env('NEO4J_USERNAME')
-            database= get_value_from_env('NEO4J_DATABASE')
-            password= get_value_from_env('NEO4J_PASSWORD')
-            
         gds = GraphDataScience(
             endpoint=uri,
             auth=(username, password),
@@ -359,10 +356,10 @@ def create_community_summaries(gds, model, email, uri):
                if callback_handler:
                    usage = callback_handler.report()
                    token_usage = usage.get("total_tokens", 0)
-                   if email and token_usage > 0:
-                       email = email.strip().replace('"', '')
-                       latest_token = track_token_usage(email, uri, token_usage, model,operation_type="community_summary")
-                       logging.info(f"In community : Total token usage {latest_token} for user {email} ")
+                   if (email or uri) and token_usage > 0:
+                       clean_email = email.strip().replace('"', '') if email else None
+                       latest_token = track_token_usage(clean_email, uri, token_usage, model, operation_type="community_summary")
+                       logging.info(f"In community : Total token usage {latest_token} for user {clean_email or uri} ")
        except Exception as err:
            logging.warning(f"Failed to track token usage: {err}")
 

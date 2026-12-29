@@ -8,6 +8,7 @@ Outside PROD both relaxations default to true, so local dev (neo4j://localhost) 
 """
 import logging
 import os
+import re
 import socket
 import time
 from functools import lru_cache
@@ -23,6 +24,10 @@ _DNS_CACHE_SECONDS = 300
 
 class InvalidNeo4jURI(ValueError):
     """Raised when a user-supplied Neo4j URI is not allowed."""
+
+
+class ServerAccountNotAllowed(InvalidNeo4jURI):
+    """A password-less request named a Neo4j host or database other than the server's own."""
 
 
 def is_prod() -> bool:
@@ -42,7 +47,7 @@ def validate_startup_config() -> None:
     origins = [o.strip() for o in (os.getenv("ALLOWED_FRONTEND_ORIGINS") or "").split(",") if o.strip()]
     if not origins or "*" in origins:
         problems.append("ALLOWED_FRONTEND_ORIGINS must list explicit origins (not empty, not '*')")
-    if not get_value_from_env("AUTHENTICATION_REQUIRED", False, bool):
+    if not get_value_from_env("AUTHENTICATION_REQUIRED", True, bool):
         problems.append("AUTHENTICATION_REQUIRED must be true")
     elif not (os.getenv("AUTH0_DOMAIN") or "").strip():
         problems.append("AUTH0_DOMAIN must be set when AUTHENTICATION_REQUIRED is true")
@@ -83,12 +88,21 @@ def validate_neo4j_uri(uri: str | None) -> None:
         raise InvalidNeo4jURI(f"Neo4j host '{hostname}' resolves to a private or reserved address")
 
 
+_LITERALS_AND_IDENTIFIERS = re.compile(r"'(?:\\.|[^'\\])*'|\"(?:\\.|[^\"\\])*\"|`(?:``|[^`])*`")
+_USE_CLAUSE = re.compile(r"\bUSE\b", re.IGNORECASE)
+
+
 def _read_only_query(self, query, params=None, session_params=None):
     """Neo4jGraph.query replacement that runs every statement in a READ transaction.
 
     The Neo4j server rejects writes in READ access mode (Neo.ClientError.Statement.AccessMode),
     for single instances and clusters alike, so LLM-generated Cypher can't CREATE/MERGE/SET/DELETE.
+    `USE` is checked outside string literals and backticked identifiers so a READ transaction
+    cannot switch to another database on the same server.
     """
+    stripped = _LITERALS_AND_IDENTIFIERS.sub(" ", query or "")
+    if _USE_CLAUSE.search(stripped):
+        raise ValueError("USE clause is not allowed in graph chat mode")
     from langchain_neo4j.graphs.neo4j_graph import _value_sanitize
     from neo4j import READ_ACCESS, unit_of_work
 

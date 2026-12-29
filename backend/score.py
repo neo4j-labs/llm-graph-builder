@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import gc
+import hashlib
 import json
 import logging
 import os
@@ -28,7 +29,11 @@ from src.chunkid_entities import get_entities_from_chunkids
 from src.communities import create_communities
 from src.entities.source_extract_params import SourceScanExtractParams, get_source_scan_extract_params
 from src.extraction.llm_factory import is_configured_model
-from src.entities.user_credential import Neo4jCredentials, get_neo4j_credentials, get_neo4j_credentials_from_session
+from src.entities.user_credential import (
+    Neo4jCredentials,
+    get_neo4j_credentials,
+    get_neo4j_credentials_from_session,
+)
 from src.graphDB_dataAccess import graphDBdataAccess
 from src.graph_query import get_chunktext_results, get_graph_results, visualize_schema
 from src.logger import CustomLogger, configure_neo4j_notification_logging
@@ -44,9 +49,16 @@ from src.main import (
 from src.neighbours import get_neighbour_nodes
 from src.post_processing import create_entity_embedding, create_vector_fulltext_indexes, graph_schema_consolidation
 from src.ragas_eval import get_additional_metrics, get_ragas_metrics
-from src.security import InvalidNeo4jURI, validate_startup_config
+from src.security import InvalidNeo4jURI, ServerAccountNotAllowed, validate_startup_config
 from src.session import clear_session_cookie, validate_session_config
-from src.shared.common_fn import formatted_time, get_value_from_env, get_remaining_token_limits, get_user_embedding_model, change_user_embedding_model
+from src.shared.common_fn import (
+    change_user_embedding_model,
+    formatted_time,
+    get_remaining_token_limits,
+    get_user_embedding_model,
+    get_value_from_env,
+    track_token_usage,
+)
 from src.shared.llm_graph_builder_exception import LLMGraphBuilderException
 from Secweb.XContentTypeOptions import XContentTypeOptions
 from Secweb.XFrameOptions import XFrame
@@ -61,7 +73,16 @@ logger = CustomLogger()
 configure_neo4j_notification_logging()
 CHUNK_DIR = os.path.join(os.path.dirname(__file__), "chunks")
 MERGED_DIR = os.path.join(os.path.dirname(__file__), "merged_files")
-ALLOWED_FRONTEND_ORIGINS = get_value_from_env("ALLOWED_FRONTEND_ORIGINS", "*", str).split(",")
+MAX_SCHEMA_INPUT_CHARS = 20000
+MAX_METRIC_TEXT_CHARS = 20000
+ALLOWED_FRONTEND_ORIGINS = [
+    o.strip() for o in get_value_from_env("ALLOWED_FRONTEND_ORIGINS", "", str).split(",") if o.strip()
+]
+
+
+def _owner_merged_dir(credentials: Neo4jCredentials) -> str:
+    owner_key = (credentials.email or "").strip().lower() or f"{credentials.uri or ''}:{credentials.userName or ''}"
+    return os.path.join(MERGED_DIR, hashlib.sha256(owner_key.encode("utf-8")).hexdigest())
 
 def sanitize_filename(filename: str) -> str:
     """Sanitize a filename to prevent directory traversal."""
@@ -73,6 +94,14 @@ def sanitize_filename(filename: str) -> str:
     return filename
 
 
+def validate_safe_filename(filename: str) -> str:
+    """Reject empty names, null bytes, path separators, and traversal segments without stripping."""
+    cleaned = (filename or "").strip()
+    if not cleaned or "\x00" in cleaned or cleaned in (".", "..") or "/" in cleaned or "\\" in cleaned:
+        raise ValueError("Invalid file name")
+    return cleaned
+
+
 def sanitize_upload_id(upload_id: str) -> str:
     """Validate the per-upload-attempt id used to namespace chunk staging directories."""
     if not upload_id or not re.fullmatch(r"[A-Za-z0-9-]{1,100}", upload_id):
@@ -81,11 +110,10 @@ def sanitize_upload_id(upload_id: str) -> str:
 
 
 def validate_file_path(directory: str, filename: str) -> str:
-    """Validate that the file path is within the given directory."""
-    file_path = os.path.join(directory, filename)
-    abs_directory = os.path.abspath(directory)
-    abs_file_path = os.path.abspath(file_path)
-    if not abs_file_path.startswith(abs_directory):
+    """Validate that the file path is within the given directory using path-aware containment."""
+    abs_directory = os.path.realpath(directory)
+    abs_file_path = os.path.realpath(os.path.join(abs_directory, filename))
+    if os.path.commonpath([abs_directory, abs_file_path]) != abs_directory or abs_file_path == abs_directory:
         raise ValueError("Invalid file path")
     return abs_file_path
 
@@ -157,6 +185,14 @@ app.add_api_route("/health", health([healthy_condition, healthy]))
 @app.exception_handler(InvalidNeo4jURI)
 async def invalid_neo4j_uri_handler(request: Request, exc: InvalidNeo4jURI):
     """A rejected Neo4j URI returns the usual "Failed" envelope so the UI shows the reason."""
+    return JSONResponse(status_code=200, content=create_api_response(
+        "Failed", message="Neo4j connection not allowed", error=str(exc)))
+
+
+@app.exception_handler(ServerAccountNotAllowed)
+async def server_account_not_allowed_handler(request: Request, exc: ServerAccountNotAllowed):
+    """Return the usual {"status": "Failed", ...} envelope so the UI shows the reason."""
+    logging.warning("Refused password-less Neo4j connection to a host other than NEO4J_URI")
     return JSONResponse(status_code=200, content=create_api_response(
         "Failed", message="Neo4j connection not allowed", error=str(exc)))
 
@@ -265,9 +301,9 @@ async def extract_knowledge_graph_from_file(
         if params.source_type == 'local file':
             file_name = sanitize_filename(params.file_name)
             params.file_name = file_name
-            merged_file_path = validate_file_path(MERGED_DIR, file_name)
+            merged_file_path = validate_file_path(_owner_merged_dir(credentials), file_name)
         
-        auth_required = get_value_from_env("AUTHENTICATION_REQUIRED", False, bool)
+        auth_required = get_value_from_env("AUTHENTICATION_REQUIRED", True, bool)
         if auth_required:
             if not getattr(credentials, "email", None) or not getattr(credentials, "uri", None):
                 error_message = "Authentication required: Your session is missing required credentials. Please log in again to continue."
@@ -382,7 +418,7 @@ async def post_processing(credentials: Neo4jCredentials = Depends(get_neo4j_cred
     """Run post-processing tasks on the graph database."""
     try:
         graph = create_graph_database_connection(credentials)
-        auth_required = get_value_from_env("AUTHENTICATION_REQUIRED", False, bool)
+        auth_required = get_value_from_env("AUTHENTICATION_REQUIRED", True, bool)
         if auth_required:
             if not getattr(credentials, "email", None) or not getattr(credentials, "uri", None):
                 error_message = "Authentication required: Your session is missing required credentials. Please log in again to continue."
@@ -463,7 +499,11 @@ async def chat_bot(
     logging.info(f"QA_RAG called at {datetime.now()}")
     qa_rag_start_time = time.time()
     try:
+        if get_value_from_env("LIMIT_TOKEN_USAGE_PER_USER", "False", bool):
+            track_token_usage(email=credentials.email, uri=credentials.uri, usage=0, operation_type="precheck")
         if mode == "graph":
+            if not credentials.uri or not credentials.userName or not credentials.password:
+                raise ValueError("Neo4j uri, userName and password are required")
             graph = Neo4jGraph(url=credentials.uri, username=credentials.userName, password=credentials.password, database=credentials.database, sanitize=True, refresh_schema=True)
         else:
             graph = create_graph_database_connection(credentials)
@@ -614,7 +654,7 @@ async def connect(credentials: Neo4jCredentials = Depends(get_neo4j_credentials)
     try:
         start = time.time()
         graph = create_graph_database_connection(credentials)
-        auth_required = get_value_from_env("AUTHENTICATION_REQUIRED", False, bool)
+        auth_required = get_value_from_env("AUTHENTICATION_REQUIRED", True, bool)
         if auth_required:
             if not getattr(credentials, "email", None) or not getattr(credentials, "uri", None):
                 error_message = "Authentication required: Your session is missing required credentials. Please log in to the application."
@@ -654,7 +694,7 @@ async def upload_large_file_into_chunks(
         originalname = sanitize_filename(originalname)
         upload_id = sanitize_upload_id(uploadId)
         graph = create_graph_database_connection(credentials)
-        result = await asyncio.to_thread(upload_file, graph, model, file, chunkNumber, totalChunks, originalname, credentials.uri, CHUNK_DIR, MERGED_DIR, upload_id)
+        result = await asyncio.to_thread(upload_file, graph, model, file, chunkNumber, totalChunks, originalname, credentials.uri, CHUNK_DIR, _owner_merged_dir(credentials), upload_id)
         end = time.time()
         elapsed_time = end - start
         if int(chunkNumber) == int(totalChunks):
@@ -702,6 +742,10 @@ async def update_extract_status(
     credentials: Neo4jCredentials = Depends(get_neo4j_credentials_from_session)
 ):
     """Stream updates on extract status for a given file name."""
+    try:
+        file_name = validate_safe_filename(file_name)
+    except ValueError:
+        return JSONResponse(status_code=400, content=create_api_response("Failed", message="Invalid file name", error="Invalid file name"))
     async def generate():
         status = ''
         
@@ -752,9 +796,16 @@ async def delete_document_and_entities(
     """Delete documents and their entities from the graph database."""
     try:
         start = time.time()
+        filename_list = [f.strip() for f in json.loads(filenames)]
+        source_types_list = [s.strip() for s in json.loads(source_types)]
+        owner_dir = _owner_merged_dir(credentials)
+        for fn, st in zip(filename_list, source_types_list):
+            if st == "local file":
+                safe_fn = validate_safe_filename(fn)
+                validate_file_path(owner_dir, safe_fn)
         graph = create_graph_database_connection(credentials)
         graphDb_data_Access = graphDBdataAccess(graph)
-        files_list_size = await asyncio.to_thread(graphDb_data_Access.delete_file_from_graph, filenames, source_types, deleteEntities, MERGED_DIR, credentials.uri)
+        files_list_size = await asyncio.to_thread(graphDb_data_Access.delete_file_from_graph, filenames, source_types, deleteEntities, owner_dir, credentials.uri)
         message = f"Deleted {files_list_size} documents with entities from database"
         end = time.time()
         elapsed_time = end - start
@@ -777,6 +828,7 @@ async def get_document_status(
 ):
     """Get the status of a document in the graph database."""
     try:
+        file_name = validate_safe_filename(file_name)
         graph = create_graph_database_connection(credentials)
         graphDb_data_Access = graphDBdataAccess(graph)
         result = graphDb_data_Access.get_current_status_document_node(file_name)
@@ -818,8 +870,12 @@ async def cancelled_job(
     """Cancel a running job for the given filenames and source types."""
     try:
         start = time.time()
+        if filenames and source_types:
+            for fn, st in zip(json.loads(filenames), json.loads(source_types)):
+                if str(st).strip() == "local file":
+                    validate_safe_filename(str(fn))
         graph = create_graph_database_connection(credentials)
-        result = manually_cancelled_job(graph, filenames, source_types, MERGED_DIR, credentials.uri)
+        result = manually_cancelled_job(graph, filenames, source_types, _owner_merged_dir(credentials), credentials.uri)
         end = time.time()
         elapsed_time = end - start
         json_obj = {'api_name':'cancelled_job','db_url':credentials.uri, 'userName':credentials.userName, 'database':credentials.database, 'filenames':filenames,
@@ -845,6 +901,10 @@ async def populate_graph_schema(
     """Populate the graph schema from input text."""
     try:
         email = getattr(request.state, "token_email", None)
+        if input_text and len(input_text) > MAX_SCHEMA_INPUT_CHARS:
+            return create_api_response('Failed', message=f"input_text exceeds {MAX_SCHEMA_INPUT_CHARS} characters")
+        if get_value_from_env("LIMIT_TOKEN_USAGE_PER_USER", "False", bool):
+            track_token_usage(email=email, uri=os.getenv("NEO4J_URI"), usage=0, operation_type="precheck")
         start = time.time()
         result = populate_graph_schema_from_text(input_text, model, is_schema_description_checked, is_local_storage)
         end = time.time()
@@ -987,6 +1047,7 @@ async def retry_processing(
     """Set status to retry for a given file name and condition."""
     try:
         start = time.time()
+        file_name = validate_safe_filename(file_name)
         graph = create_graph_database_connection(credentials)
         # chunks = execute_graph_query(graph,QUERY_TO_GET_CHUNKS,params={"filename":file_name})
         end = time.time()
@@ -1006,6 +1067,7 @@ async def retry_processing(
 
 @app.post('/metric')
 async def calculate_metric(
+    request: Request,
     question: str = Form(),
     context: str = Form(),
     answer: str = Form(),
@@ -1016,6 +1078,11 @@ async def calculate_metric(
 ):
     """Calculate RAGAS metrics for a given question, context, and answer."""
     try:
+        email = getattr(request.state, "token_email", None)
+        if any(len(s or "") > MAX_METRIC_TEXT_CHARS for s in (question, context, answer)):
+            return create_api_response('Failed', message=f"Input exceeds {MAX_METRIC_TEXT_CHARS} characters")
+        if get_value_from_env("LIMIT_TOKEN_USAGE_PER_USER", "False", bool):
+            track_token_usage(email=email, uri=os.getenv("NEO4J_URI"), usage=0, operation_type="precheck")
         start = time.time()
         context_list = [str(item).strip() for item in json.loads(context)] if context else []
         answer_list = [str(item).strip() for item in json.loads(answer)] if answer else []
@@ -1033,8 +1100,8 @@ async def calculate_metric(
         data = {mode: {metric: result[metric][i] for metric in result} for i, mode in enumerate(mode_list)}
         end = time.time()
         elapsed_time = end - start
-        json_obj = {'api_name':'metric', 'question':question, 'context':context, 'answer':answer, 'model':model,'mode':mode,
-                            'logging_time': formatted_time(datetime.now(timezone.utc)), 'elapsed_api_time':f'{elapsed_time:.2f}'}
+        json_obj = {'api_name':'metric', 'model':model, 'mode':mode,
+                            'logging_time': formatted_time(datetime.now(timezone.utc)), 'elapsed_api_time':f'{elapsed_time:.2f}', 'email': email}
         logger.log_struct(json_obj, "INFO")
         return create_api_response('Success', data=data)
     except Exception as e:
@@ -1049,7 +1116,8 @@ async def calculate_metric(
        
 
 @app.post('/additional_metrics')
-async def calculate_additional_metrics(question: str = Form(),
+async def calculate_additional_metrics(request: Request,
+                                        question: str = Form(),
                                         context: str = Form(),
                                         answer: str = Form(),
                                         reference: str = Form(),
@@ -1059,6 +1127,11 @@ async def calculate_additional_metrics(question: str = Form(),
                                         embedding_model: str = Form(None)
 ):
    try:
+       email = getattr(request.state, "token_email", None)
+       if any(len(s or "") > MAX_METRIC_TEXT_CHARS for s in (question, context, answer, reference)):
+           return create_api_response('Failed', message=f"Input exceeds {MAX_METRIC_TEXT_CHARS} characters")
+       if get_value_from_env("LIMIT_TOKEN_USAGE_PER_USER", "False", bool):
+           track_token_usage(email=email, uri=os.getenv("NEO4J_URI"), usage=0, operation_type="precheck")
        context_list = [str(item).strip() for item in json.loads(context)] if context else []
        answer_list = [str(item).strip() for item in json.loads(answer)] if answer else []
        mode_list = [str(item).strip() for item in json.loads(mode)] if mode else []
@@ -1118,7 +1191,7 @@ async def fetch_chunktext(
 
 
 @app.post("/backend_connection_configuration")
-async def backend_connection_configuration():
+async def backend_connection_configuration(request: Request):
     try:
         start = time.time()
         uri = get_value_from_env("NEO4J_URI")
@@ -1127,6 +1200,14 @@ async def backend_connection_configuration():
         password= get_value_from_env("NEO4J_PASSWORD")
         gcs_cache = get_value_from_env("GCS_FILE_CACHE","False","bool")
         if all([uri, username, database, password]):
+            auth_required = get_value_from_env("AUTHENTICATION_REQUIRED", True, bool)
+            if auth_required and not getattr(request.state, "token_email", None):
+                result = {
+                    'graph_connection': True,
+                    'connection_from': 'backendAPI',
+                    'gcs_file_cache': gcs_cache,
+                }
+                return create_api_response('Success', message="Backend connection successful", data=result)
             graph = Neo4jGraph()
             logging.info(f'login connection status of object: {graph}')
             if graph is not None:

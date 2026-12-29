@@ -292,3 +292,151 @@ def test_session_middleware_removed(score_module):
 def test_requirements_do_not_shadow_stdlib_asyncio():
     reqs = (Path(__file__).resolve().parents[1] / "requirements.txt").read_text().splitlines()
     assert not any(line.strip().lower().startswith("asyncio") for line in reqs)
+
+
+# --- server account binding, path validation, GCS, SSE auth -----------------------
+
+def test_server_account_not_allowed_for_other_host(monkeypatch):
+    from src.entities.user_credential import _with_server_credentials
+    from src.security import ServerAccountNotAllowed
+
+    monkeypatch.setenv("NEO4J_URI", "neo4j+s://server.example.com:7687")
+    monkeypatch.setenv("NEO4J_USERNAME", "neo4j")
+    monkeypatch.setenv("NEO4J_PASSWORD", "server-secret")
+
+    with pytest.raises(ServerAccountNotAllowed):
+        _with_server_credentials("neo4j+s://attacker.example.com:7687", "neo4j", None, "neo4j")
+
+    uri, user, pw, db = _with_server_credentials("neo4j+s://server.example.com:7687", None, None, None)
+    assert uri == "neo4j+s://server.example.com:7687"
+    assert user == "neo4j"
+    assert pw == "server-secret"
+
+
+def test_get_graphdb_driver_refuses_server_password_for_other_host(monkeypatch):
+    from src.entities.user_credential import Neo4jCredentials
+    from src.graph_query import get_graphDB_driver
+    from src.security import ServerAccountNotAllowed
+
+    monkeypatch.setenv("NEO4J_URI", "neo4j+s://server.example.com:7687")
+    monkeypatch.setenv("NEO4J_PASSWORD", "server-secret")
+
+    creds = Neo4jCredentials(uri="neo4j+s://attacker.example.com:7687", userName="neo4j", password=None)
+    with pytest.raises(ServerAccountNotAllowed):
+        get_graphDB_driver(creds)
+
+
+def test_validate_file_path_rejects_sibling_prefix(tmp_path, score_module):
+    base_dir = tmp_path / "merged_files"
+    base_dir.mkdir()
+    sibling_dir = tmp_path / "merged_files_evil"
+    sibling_dir.mkdir()
+    (sibling_dir / "secret.txt").write_text("x")
+
+    with pytest.raises(ValueError, match="Invalid file path"):
+        score_module.validate_file_path(str(base_dir), "../merged_files_evil/secret.txt")
+
+
+def test_delete_rejects_traversal_filename(client, creds, fake_graph, score_module):
+    data = {
+        **creds,
+        "filenames": '["../secret.txt"]',
+        "source_types": '["local file"]',
+        "deleteEntities": "true",
+    }
+    body = client.post("/delete_document_and_entities", data=data).json()
+    assert body["status"] == "Failed"
+
+
+def test_gcs_requires_user_token():
+    from src.document_sources.gcs_bucket import get_documents_from_gcs, get_documents_from_upload_cache
+    from src.shared.llm_graph_builder_exception import LLMGraphBuilderException
+
+    with pytest.raises(LLMGraphBuilderException, match="Google access token"):
+        get_documents_from_gcs("proj", "bucket", "", "file.pdf", access_token=None)
+
+    with pytest.raises(LLMGraphBuilderException, match="Invalid upload cache folder"):
+        get_documents_from_upload_cache("proj", "bucket", "not-a-sha1", "file.pdf")
+
+
+def test_sse_rejects_query_string_access_token(client, monkeypatch):
+    monkeypatch.setenv("AUTHENTICATION_REQUIRED", "true")
+    monkeypatch.setenv("AUTH0_DOMAIN", "tenant.auth0.com")
+    resp = client.get("/update_extract_status/a.txt?access_token=should-not-work")
+    assert resp.status_code == 401
+
+
+def test_whitespace_password_cannot_bypass_host_or_db_check(monkeypatch):
+    from src.entities.user_credential import _with_server_credentials
+    from src.security import ServerAccountNotAllowed
+
+    monkeypatch.setenv("NEO4J_URI", "neo4j+s://server.example.com:7687")
+    monkeypatch.setenv("NEO4J_USERNAME", "neo4j")
+    monkeypatch.setenv("NEO4J_PASSWORD", "server-secret")
+    monkeypatch.setenv("NEO4J_DATABASE", "neo4j")
+
+    with pytest.raises(ServerAccountNotAllowed):
+        _with_server_credentials("bolt://attacker.example:7687", None, " ", None)
+
+    with pytest.raises(ServerAccountNotAllowed, match="configured database"):
+        _with_server_credentials("neo4j+s://server.example.com:7687", None, None, "other_db")
+
+
+def test_create_graph_database_connection_rejects_empty_creds():
+    from src.entities.user_credential import Neo4jCredentials
+    from src.shared.common_fn import create_graph_database_connection
+
+    with pytest.raises(ValueError, match="required"):
+        create_graph_database_connection(Neo4jCredentials(uri="bolt://x:7687", userName="", password=""))
+
+
+def test_read_only_graph_allows_keywords_in_literals_and_blocks_use():
+    graph = _GraphLike()
+    ro = read_only_graph(graph)
+    assert ro.query("MATCH (d:Dataset {name: 'Iris Data Set'}) RETURN d.`set`") == [{"n": 1}]
+    assert ro.query("MATCH (p:Product) WHERE p.name CONTAINS 'Use' RETURN p") == [{"n": 1}]
+    with pytest.raises(ValueError, match="USE"):
+        ro.query("USE other_db MATCH (n) RETURN n")
+
+
+def test_wikipedia_rejects_ssrf_language():
+    from src.document_sources.wikipedia import get_documents_from_wikipedia
+    from src.shared.llm_graph_builder_exception import LLMGraphBuilderException
+
+    with pytest.raises(LLMGraphBuilderException, match="Invalid Wikipedia language code"):
+        get_documents_from_wikipedia("Neo4j", "169.254.169.254/latest/meta-data/?")
+
+
+def test_get_user_session_id_refuses_shared_server_uri(monkeypatch):
+    from src.QA_integration import get_user_session_id
+
+    monkeypatch.setenv("NEO4J_URI", "neo4j+s://shared.example.com:7687")
+    with pytest.raises(ValueError, match="verified user identity"):
+        get_user_session_id(None, "neo4j+s://shared.example.com:7687")
+    assert get_user_session_id("alice@example.com", "neo4j+s://shared.example.com:7687")
+
+
+def test_cgnat_ip_blocked_and_db_url_normalised():
+    from src.shared.common_fn import _normalise_db_url, is_public_ip
+
+    assert is_public_ip("100.64.0.1") is False
+    assert is_public_ip("8.8.8.8") is True
+    assert _normalise_db_url("NEO4J+S://MYDB.example.io/") == "mydb.example.io:7687"
+    assert _normalise_db_url("neo4j+s://mydb.example.io:7687") == "mydb.example.io:7687"
+
+
+def test_source_extract_params_bounds_chunk_size():
+    from pydantic import ValidationError
+    from src.entities.source_extract_params import SourceScanExtractParams
+
+    with pytest.raises(ValidationError):
+        SourceScanExtractParams(model="m", token_chunk_size=1)
+
+
+def test_unbounded_ai_endpoints_reject_oversized_input(client):
+    big = "a" * 20001
+    body = client.post("/populate_graph_schema", data={"input_text": big, "model": "openai_gpt_6_luna"}).json()
+    assert body["status"] == "Failed"
+    assert "20000" in body["message"]
+
+

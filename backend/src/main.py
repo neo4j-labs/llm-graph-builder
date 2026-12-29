@@ -151,7 +151,7 @@ def create_source_node_graph_url_gcs(graph, params, credentials):
       obj_source_node.gcsBucketFolder = file_metadata['gcsBucketFolder']
       obj_source_node.gcsProjectId = file_metadata['gcsProjectId']
       obj_source_node.created_at = datetime.now()
-      obj_source_node.access_token = credentials.token
+      obj_source_node.access_token = None  # never persist bearer tokens on shared Document nodes
       obj_source_node.chunkNodeCount=0
       obj_source_node.chunkRelCount=0
       obj_source_node.entityNodeCount=0
@@ -800,7 +800,7 @@ def merge_chunks_local(file_name, total_chunks, chunk_dir, merged_dir):
       int: Size of the merged file.
   """
   if not os.path.exists(merged_dir):
-    os.mkdir(merged_dir)
+    os.makedirs(merged_dir, exist_ok=True)
   logging.info(f'Merged File Path: {merged_dir}')
   merged_file_path = os.path.join(merged_dir, file_name)
   with open(merged_file_path, "wb") as write_stream:
@@ -966,6 +966,12 @@ def set_status_retry(graph, file_name, retry_condition):
         None
     """
     graphDb_data_Access = graphDBdataAccess(graph)
+    current = graphDb_data_Access.execute_query(
+        "MATCH (d:Document {fileName: $fn}) RETURN d.status AS status",
+        {"fn": file_name.strip() if isinstance(file_name, str) else file_name},
+    )
+    if current and current[0].get("status") == "Processing":
+        raise LLMGraphBuilderException("Document is currently processing; cancel it before retrying")
     obj_source_node = sourceNode()
     status = "Ready to Reprocess"
     obj_source_node.file_name = file_name.strip() if isinstance(file_name, str) else file_name

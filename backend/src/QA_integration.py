@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import time
 import logging
 
@@ -686,14 +687,16 @@ def process_graph_response(model, graph, question, messages, history, session_id
 def get_user_session_id(email, uri):
     """
     Returns a chat session ID that is fixed for a given user, identified by
-    email (when available) or db_url, so each user has exactly one session.
+    verified email (when available) or a user-provided db_url (never the shared server URI).
     """
     normalized_email = (email or "").strip().lower() or None
+    if normalized_email:
+        return hashlib.md5(normalized_email.encode()).hexdigest()
+    server_uri = (os.getenv("NEO4J_URI") or "").strip()
     normalized_db_url = (uri or "").strip() or None
-    identity = normalized_email or normalized_db_url
-    if not identity:
-        raise ValueError("Either email or db_url must be provided to determine a session ID.")
-    return hashlib.md5(identity.encode()).hexdigest()
+    if normalized_db_url and normalized_db_url != server_uri:
+        return hashlib.md5(normalized_db_url.encode()).hexdigest()
+    raise ValueError("A verified user identity is required to persist chat history on the shared database.")
 
 def create_neo4j_chat_message_history(graph, session_id, email=None, uri=None):
     """
