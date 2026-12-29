@@ -88,10 +88,8 @@ def validate_neo4j_uri(uri: str | None) -> None:
         raise InvalidNeo4jURI(f"Neo4j host '{hostname}' resolves to a private or reserved address")
 
 
-_WRITE_CLAUSES = re.compile(
-    r"\b(CREATE|MERGE|DELETE|DETACH|SET|REMOVE|DROP|LOAD\s+CSV|CALL\s+apoc\.(?!meta)|USE|SHOW|GRANT|DENY|REVOKE|ALTER)\b",
-    re.IGNORECASE,
-)
+_LITERALS_AND_IDENTIFIERS = re.compile(r"'(?:\\.|[^'\\])*'|\"(?:\\.|[^\"\\])*\"|`(?:``|[^`])*`")
+_USE_CLAUSE = re.compile(r"\bUSE\b", re.IGNORECASE)
 
 
 def _read_only_query(self, query, params=None, session_params=None):
@@ -99,9 +97,12 @@ def _read_only_query(self, query, params=None, session_params=None):
 
     The Neo4j server rejects writes in READ access mode (Neo.ClientError.Statement.AccessMode),
     for single instances and clusters alike, so LLM-generated Cypher can't CREATE/MERGE/SET/DELETE.
+    `USE` is checked outside string literals and backticked identifiers so a READ transaction
+    cannot switch to another database on the same server.
     """
-    if _WRITE_CLAUSES.search(query or ""):
-        raise ValueError("Only read-only queries are allowed in graph chat mode")
+    stripped = _LITERALS_AND_IDENTIFIERS.sub(" ", query or "")
+    if _USE_CLAUSE.search(stripped):
+        raise ValueError("USE clause is not allowed in graph chat mode")
     from langchain_neo4j.graphs.neo4j_graph import _value_sanitize
     from neo4j import READ_ACCESS, unit_of_work
 

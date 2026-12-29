@@ -390,11 +390,13 @@ def test_create_graph_database_connection_rejects_empty_creds():
         create_graph_database_connection(Neo4jCredentials(uri="bolt://x:7687", userName="", password=""))
 
 
-def test_read_only_graph_rejects_write_clauses():
+def test_read_only_graph_allows_keywords_in_literals_and_blocks_use():
     graph = _GraphLike()
     ro = read_only_graph(graph)
-    with pytest.raises(ValueError, match="read-only"):
-        ro.query("MATCH (n) DETACH DELETE n")
+    assert ro.query("MATCH (d:Dataset {name: 'Iris Data Set'}) RETURN d.`set`") == [{"n": 1}]
+    assert ro.query("MATCH (p:Product) WHERE p.name CONTAINS 'Use' RETURN p") == [{"n": 1}]
+    with pytest.raises(ValueError, match="USE"):
+        ro.query("USE other_db MATCH (n) RETURN n")
 
 
 def test_wikipedia_rejects_ssrf_language():
